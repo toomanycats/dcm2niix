@@ -2389,12 +2389,13 @@ int isSameFloatGE(float a, float b) {
 
 int skipDuplicateGSPSlices(struct TDICOMdata *dcmList, int nDcm, int isVerbose) {
 	// A GSP image (0008,0008 contains "GSP") whose 0020,0032 duplicates a non-GSP image in the same series
-	// would otherwise be stacked as an extra slice; mark it as handled so it is excluded from the volume.
+	// would otherwise be stacked as an extra slice. Clearing isValid (not converted2NII) excludes it: isSameSet()
+	// rejects invalid entries on either side, whereas the grouping inner loop never checks converted2NII.
 	// NaN positions never compare equal, so files without 0020,0032 are never skipped.
 	int nSkip = 0;
 	for (int i = 0; i < nDcm; i++) {
 		struct TDICOMdata *g = &dcmList[i];
-		if ((!g->isValid) || (!g->isGSP) || (g->converted2NII != 0))
+		if ((!g->isValid) || (!g->isGSP))
 			continue;
 		for (int j = 0; j < nDcm; j++) {
 			struct TDICOMdata *d = &dcmList[j];
@@ -2403,7 +2404,7 @@ int skipDuplicateGSPSlices(struct TDICOMdata *dcmList, int nDcm, int isVerbose) 
 			if (isSameFloatGE(g->patientPosition[1], d->patientPosition[1]) &&
 				isSameFloatGE(g->patientPosition[2], d->patientPosition[2]) &&
 				isSameFloatGE(g->patientPosition[3], d->patientPosition[3])) {
-				g->converted2NII = 1;
+				g->isValid = false;
 				nSkip++;
 				if (isVerbose > 0)
 					printMessage("Skipping GSP image %d of series %ld: 0020,0032 %g %g %g duplicates image %d\n",
