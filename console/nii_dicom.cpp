@@ -2387,6 +2387,34 @@ int isSameFloatGE(float a, float b) {
 	return (fabs(a - b) <= 0.0001);
 }
 
+int skipDuplicateGSPSlices(struct TDICOMdata *dcmList, int nDcm, int isVerbose) {
+	// A GSP image (0008,0008 contains "GSP") whose 0020,0032 duplicates a non-GSP image in the same series
+	// would otherwise be stacked as an extra slice; mark it as handled so it is excluded from the volume.
+	// NaN positions never compare equal, so files without 0020,0032 are never skipped.
+	int nSkip = 0;
+	for (int i = 0; i < nDcm; i++) {
+		struct TDICOMdata *g = &dcmList[i];
+		if ((!g->isValid) || (!g->isGSP) || (g->converted2NII != 0))
+			continue;
+		for (int j = 0; j < nDcm; j++) {
+			struct TDICOMdata *d = &dcmList[j];
+			if ((j == i) || (!d->isValid) || (d->isGSP) || (d->seriesUidCrc != g->seriesUidCrc))
+				continue;
+			if (isSameFloatGE(g->patientPosition[1], d->patientPosition[1]) &&
+				isSameFloatGE(g->patientPosition[2], d->patientPosition[2]) &&
+				isSameFloatGE(g->patientPosition[3], d->patientPosition[3])) {
+				g->converted2NII = 1;
+				nSkip++;
+				if (isVerbose > 0)
+					printMessage("Skipping GSP image %d of series %ld: 0020,0032 %g %g %g duplicates image %d\n",
+								 g->imageNum, g->seriesNum, g->patientPosition[1], g->patientPosition[2], g->patientPosition[3], d->imageNum);
+				break;
+			}
+		}
+	}
+	return nSkip;
+} // skipDuplicateGSPSlices()
+
 struct TDICOMdata nii_readParRec(char *parname, int isVerbose, struct TDTI4D *dti4D, bool isReadPhase) {
 	struct TDICOMdata d = clear_dicom_data();
 	dti4D->sliceOrder[0] = -1;
@@ -6391,7 +6419,7 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 				isRealIsPhaseMapHz = true;
 			}
 			if (strstr(d.imageType, "GSP"))
-				d.isDerived = true;
+				d.isGSP = true;
 			if ((slen > 5) && strstr(d.imageType, "_ADC_"))
 				d.isDerived = true;
 			if ((slen > 5) && strstr(d.imageType, "_TRACEW_"))

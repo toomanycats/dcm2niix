@@ -353,6 +353,7 @@ struct TDCMprefs {
 size_t nii_ImgBytes(struct nifti_1_header hdr);
 void setDefaultPrefs(struct TDCMprefs *prefs);
 int isSameFloatGE(float a, float b);
+int skipDuplicateGSPSlices(struct TDICOMdata *dcmList, int nDcm, int isVerbose);
 void getFileNameX(char *pathParent, const char *path, int maxLen);
 // MR weighting / acquisition-contrast class.
 // Values 0..4 are the legacy MRWeightingGuess return space (kept stable so

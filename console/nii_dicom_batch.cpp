@@ -15155,6 +15155,7 @@ int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
 		free(dti4D);
 		return EXIT_SUCCESS;
 	}
+	skipDuplicateGSPSlices(dcmList, (int)nDcm, opts->isVerbose);
 #ifdef USING_R
 	if (opts->isScanOnly) {
 		TWarnings warnings = setWarnings();
