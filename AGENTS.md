@@ -9,8 +9,7 @@ Domain hazards live in on-demand docs — read the relevant one before changing 
 - `docs/ARCHITECTURE.md` — module boundaries, save-chain ownership, source-list fanout. Read before broad module/save-chain changes.
 - `docs/BUILD.md` — CMake, CI, Docker, PyPI, test runners, formatting. Read before changing any of those.
 - `docs/PARSER_GOTCHAS.md` — DICOM tag descent, transfer syntax, encapsulation, slice geometry, vendor-private parsing.
-- `docs/BIDS_REPROIN.md` — BIDS sidecars, physio output, classification, `BidsGuess`, `-f %h/%H`, `reproin.cpp`, `tools/reproinx.py`.
-- `docs/MRS.md` — MR Spectroscopy, NIfTI-MRS ecode 44, `tools/mrs_post.py`.
+- `docs/MRS.md` — MR Spectroscopy, NIfTI-MRS ecode 44.
 - `docs/siemens.md` — reference table for `setBidsSiemens()` BIDS-guess cascade + the `MRWeightingGuess()` T1/PD/T2/FLAIR heuristic.
 
 ## Build / Test / Lint
@@ -37,7 +36,7 @@ Domain hazards live in on-demand docs — read the relevant one before changing 
 
 - All core C/C++ source is in `console/`; data flow is `main_console.cpp` -> `nii_dicom_batch.cpp` -> `nii_dicom.cpp` -> `nii_dicom_batch.cpp` -> `nifti1_io_core.cpp`.
 - `nii_dicom.cpp` parses DICOM and vendor tags into `TDICOMdata`; most scanner gotchas live here.
-- `nii_dicom_batch.cpp` groups series, assembles volumes, writes NIfTI/BIDS, physio, reproin, and MRS paths; treat it as load-bearing.
+- `nii_dicom_batch.cpp` groups series, assembles volumes, writes NIfTI/head side car, physio, and MRS paths; treat it as load-bearing.
 - `nifti1_io_core.cpp` writes NIfTI/JSON/reorientation; `nii_foreign.cpp` handles PAR/REC; `nii_ortho.cpp` handles orientation/crop/resample.
 - `dicom_fragments.{h,cpp}` is the multi-fragment single-frame encapsulation helper for issue #1017.
 - `cmrr_uuid.h` is a header-only helper parsing the CMRR measurement UUID (Phoenix `sWipMemBlock.tFree` or physio payload header) for the `CMRRMeasurementUUID` sidecar key, and redacting it from `WipMemBlock` under `-ba y`.

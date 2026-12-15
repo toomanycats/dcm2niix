@@ -23,7 +23,6 @@
 #include "nii_foreign.h"
 #include "nii_dicom.h"
 #include "nii_ortho.h"
-#include "reproin.h"
 #include "cJSON.h"
 #include "cmrr_uuid.h"
 #ifdef myEnableZSTD
@@ -1563,154 +1562,6 @@ static void setBidsHeuristics(struct TDICOMdata *d) {
 	}
 }
 
-// Replace tab/CR/LF with space so a value can land in a single TSV cell.
-static void reproinTsvField(const char *src, char *dst, size_t cap) {
-	size_t j = 0;
-	if (cap == 0)
-		return;
-	for (size_t i = 0; src != NULL && src[i] != '\0' && j + 1 < cap; i++) {
-		char c = src[i];
-		if (c == '\t' || c == '\r' || c == '\n')
-			c = ' ';
-		dst[j++] = c;
-	}
-	dst[j] = '\0';
-}
-
-// Append a row to <studyRoot>/.reproin_provenance.tsv recording the DICOM
-// provenance of one converted series. Consumed by tools/reproinx.py to apply
-// heudiconv-style cross-series fixups (e.g. __dup-NN, ses- propagation) that
-// require a study-wide view the one-pass C parser does not have.
-// No-op unless the filename format contains literal "%H" (ReproIn one-pass).
-static void reproinAppendProvenance(const char *pathoutname, struct TDICOMdata d, struct TDCMopts opts) {
-	if (strstr(opts.filename, "%H") == NULL)
-		return;
-	char studyRoot[PATH_MAX] = {""};
-	if (strlen(opts.outdir) > 0)
-		snprintf(studyRoot, sizeof(studyRoot), "%s", opts.outdir);
-	char studyPath[PATH_MAX] = {""};
-	if (opts.isBidsRoot) {
-		snprintf(studyPath, sizeof(studyPath), "%s", opts.bidsRoot);
-		reproinSanitizeProjectPath(studyPath);
-	} else {
-		reproinBuildStudyPath(&d, studyPath, sizeof(studyPath));
-	}
-	if (strlen(studyPath) > 0) {
-		if (strlen(studyRoot) > 0 && studyRoot[strlen(studyRoot) - 1] != kPathSeparator &&
-			strlen(studyRoot) + 1 < sizeof(studyRoot))
-			strcat(studyRoot, kFileSep);
-		if (strlen(studyRoot) + strlen(studyPath) + 1 < sizeof(studyRoot))
-			strcat(studyRoot, studyPath);
-	}
-	if (strlen(studyRoot) < 1)
-		return;
-	// Stem relative to studyRoot (no extension — Python globs to find the
-	// .nii.gz / .json / .bval / .bvec siblings).
-	const char *relStem = pathoutname;
-	size_t rootLen = strlen(studyRoot);
-	if (strncmp(pathoutname, studyRoot, rootLen) == 0) {
-		relStem = pathoutname + rootLen;
-		while (*relStem == kPathSeparator || *relStem == '/')
-			relStem++;
-	} else {
-		const char *slash = strrchr(pathoutname, kPathSeparator);
-		if (slash != NULL)
-			relStem = slash + 1;
-	}
-	char tsvPath[PATH_MAX];
-	snprintf(tsvPath, sizeof(tsvPath), "%s%c.reproin_provenance.tsv", studyRoot, kPathSeparator);
-	char bakPath[PATH_MAX];
-	snprintf(bakPath, sizeof(bakPath), "%s.bak", tsvPath);
-	if (opts.isAnonymizeBIDS)
-		remove(bakPath);
-	// Pre-existing TSV: refuse to mix schemas (6-col vs 10-col rows under one
-	// header silently lose data when reproinx.py reads them by header name).
-	// Lightweight check: peek the first line, count tabs, compare to what we
-	// would write now. Mismatch -> rename the stale file so this run starts
-	// fresh with the current schema. Full anonymisation removes stale files
-	// instead of backing them up, so the output tree cannot retain demographics.
-	bool emitDemographicsPeek = !opts.isAnonymizeBIDS;
-	int expectedTabs = emitDemographicsPeek ? 10 : 5; // 11 or 6 columns
-	bool schemaMismatch = false;
-	FILE *peek = fopen(tsvPath, "r");
-	if (peek != NULL) {
-		char hdr[512] = "";
-		if (fgets(hdr, sizeof(hdr), peek) != NULL) {
-			int tabs = 0;
-			for (const char *p = hdr; *p; ++p)
-				if (*p == '\t')
-					tabs++;
-			if (tabs != expectedTabs)
-				schemaMismatch = true;
-		}
-		fclose(peek);
-	}
-	if (schemaMismatch) {
-		// Audit L1: if the rotation fails the appender would otherwise
-		// silently mix new-schema rows under the stale header. Bail
-		// when the OS won't let us cleanly stage the rename so the
-		// caller can re-try rather than accumulating broken rows.
-		if (opts.isAnonymizeBIDS) {
-			if (remove(tsvPath) != 0) {
-				printWarning("reproin provenance: could not remove stale %s; skipping append\n", tsvPath);
-				return;
-			}
-		} else {
-			(void)remove(bakPath); // best-effort: a prior .bak may exist
-			if (rename(tsvPath, bakPath) != 0) {
-				printWarning("reproin provenance: could not rotate %s -> %s; skipping append\n", tsvPath, bakPath);
-				return;
-			}
-		}
-	}
-	FILE *tp = fopen(tsvPath, "a");
-	if (tp == NULL)
-		return;
-	// PatientAge / PatientSex / StudyDate / StudyTime carry the minimum
-	// heudiconv reproinx.py needs for participants.tsv (age, sex, group) plus
-	// chronological subject ordering. `-ba y` (full anon) MUST scrub all four
-	// from the provenance TSV so a user running `reproinx.py --anonymize`
-	// (which maps to `-ba y`) actually gets a privacy-clean output tree —
-	// otherwise the hidden TSV silently retains demographics the per-series
-	// JSON sidecar already stripped. `-ba o` keeps these (age/sex aggregate
-	// into participants.tsv; that's the whole point of the `o` mode).
-	bool emitDemographics = !opts.isAnonymizeBIDS;
-	if (ftell(tp) == 0) {
-		if (emitDemographics)
-			fprintf(tp, "StudyInstanceUID\tSeriesNumber\tProtocolName\tSeriesDescription\tStudyDescription\tOutputStem\tPatientAge\tPatientSex\tStudyDate\tStudyTime\tPatientID\n");
-		else
-			fprintf(tp, "StudyInstanceUID\tSeriesNumber\tProtocolName\tSeriesDescription\tStudyDescription\tOutputStem\n");
-	}
-	char f1[kDICOMStr], f2[kDICOMStr], f3[kDICOMStr], f4[kDICOMStr];
-	char f5[PATH_MAX];
-	reproinTsvField(d.studyInstanceUID, f1, sizeof(f1));
-	reproinTsvField(d.protocolName, f2, sizeof(f2));
-	reproinTsvField(d.seriesDescription, f3, sizeof(f3));
-	reproinTsvField(d.studyDescription, f4, sizeof(f4));
-	reproinTsvField(relStem, f5, sizeof(f5));
-	if (emitDemographics) {
-		// PatientID lives at column 11 so older 10-col readers that key on
-		// header names see it as an extra field they can ignore; the
-		// schema-mismatch peek above will rotate any pre-11-col TSV to .bak
-		// so a fresh run can't mix old/new rows under one header. Withheld
-		// in -ba y (anonymize) where the 6-col header omits the whole
-		// demographics block; PatientID is the strongest identifier the
-		// provenance carries and must follow the same privacy rule.
-		char f6[kDICOMStr], f7[kDICOMStr], f8[kDICOMStr], f9[kDICOMStr];
-		reproinTsvField(d.patientAge, f6, sizeof(f6));
-		reproinTsvField(d.studyDate, f7, sizeof(f7));
-		reproinTsvField(d.studyTime, f8, sizeof(f8));
-		reproinTsvField(d.patientID, f9, sizeof(f9));
-		char sexBuf[2] = "";
-		if (d.patientSex == 'M' || d.patientSex == 'F' || d.patientSex == 'O')
-			sexBuf[0] = d.patientSex;
-		fprintf(tp, "%s\t%ld\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f1, d.seriesNum, f2, f3, f4, f5, f6, sexBuf, f7, f8, f9);
-	} else {
-		fprintf(tp, "%s\t%ld\t%s\t%s\t%s\t%s\n", f1, d.seriesNum, f2, f3, f4, f5);
-	}
-	fclose(tp);
-}
-
 // MRS VOI (volume-of-interest) 4x4 matrix (LPS->RAS), shared by the BIDS
 // sidecar and the NIfTI-MRS extension. Returns false when no VOI box is present
 // (`voiThickness > 0 && hasVoiCenter` — see audit 2026-06-11 M8). row1 =
@@ -2655,16 +2506,6 @@ tse3d: T2*/
 			// skip the per-volume array rather than emit one longer than the image
 			// (nM0 >= 0 guarantees nM0 + 2*nPairs == h->dim[4] exactly).
 			if (nM0 >= 0) {
-			// The first leading volume is the M0; any additional leading volumes are
-			// Siemens dummy scans (acquired for T1 steady state, normally discarded).
-			// BIDS has no dummy volume_type, so they must be dropped from the series;
-			// tell reproinx which 0-based volumes to remove.
-			if (nM0 > 1) {
-				fprintf(fp, "\t\"ReproinxDropVolumes\": [");
-				for (int i = 1; i < nM0; i++)
-					fprintf(fp, "%s%d", (i > 1) ? "," : "", i);
-				fprintf(fp, "],\n");
-			}
 			fprintf(fp, "\t\"PostLabelingDelay\": [\n");
 			bool firstPLD = true;
 			for (int i = 0; i < nM0; i++) { // m0scan -> 0
@@ -3474,11 +3315,6 @@ tse3d: T2*/
 		fprintf(fp, "\t\"InPlanePhaseEncodingDirectionDICOM\": \"COL\",\n");
 	if (d.phaseEncodingRC == 'R')
 		fprintf(fp, "\t\"InPlanePhaseEncodingDirectionDICOM\": \"ROW\",\n");
-	// Audit round-6 LOW 1: second guard was a copy of the first (both
-	// checked bidsDataType), so a path that set datatype but left
-	// bidsEntitySuffix empty would emit `["mrs",""]`. Check both fields.
-	if ((opts.isGuessBidsFilename) && (strlen(d.CSA.bidsDataType)) && (strlen(d.CSA.bidsEntitySuffix)))
-		fprintf(fp, "\t\"BidsGuess\": [\"%s\",\"%s\"],\n", d.CSA.bidsDataType, d.CSA.bidsEntitySuffix);
 	// json_Str(fp, "\t\"StationName\": \"%s\",\n", d.stationName);
 
 	// Finish up with info on the conversion tool
@@ -3571,9 +3407,7 @@ void nii_SaveBIDS(char pathoutname[], struct TDICOMdata d, struct TDCMopts opts,
 	if (dti4D == NULL)
 		return; // M1 fix (audit round-5): skip sidecar on OOM rather than NULL-deref in initTDTI4D
 	initTDTI4D(dti4D);
-	int bidsStatus = nii_SaveBIDSX(pathoutname, d, opts, h, filename, dti4D);
-	if (opts.isCreateBIDS && (bidsStatus == EXIT_SUCCESS))
-		reproinAppendProvenance(pathoutname, d, opts);
+	nii_SaveBIDSX(pathoutname, d, opts, h, filename, dti4D);
 	free(dti4D);
 } // nii_SaveBIDSX()
 
@@ -4582,71 +4416,6 @@ void mkDirs(char *pth) {
 		mkdir(newdir, 0700);
 } // mkDirs()
 
-void createDummyBidsBoilerplate(char *pth, bool isFunc, const char *taskName, const char *acqName) {
-	// https://remi-gau.github.io/bids_cookbook/#starters
-	char pathSep[2] = {"a"};
-	pathSep[0] = kPathSeparator;
-	char descfnm[PATH_MAX] = {""};
-	char taskfnm[PATH_MAX] = {""};
-	char fnm[PATH_MAX] = {""};
-	int n = snprintf(fnm, sizeof(fnm), "%s%s", pth, pathSep);
-	if (n < 0 || n >= (int)sizeof(fnm))
-		return;
-	snprintf(taskfnm, sizeof(taskfnm), "%s", fnm);
-	snprintf(descfnm, sizeof(descfnm), "%s", fnm);
-	snprintf(fnm + strlen(fnm), PATH_MAX - strlen(fnm), "%s", "README.md");
-	if (!is_fileexists(fnm)) {
-		FILE *fp = fopen(fnm, "w");
-		static const char readmePre[] = "Generated using dcm2niix (";
-		static const char readmePost[] = ")\n\nDescribe your dataset here. This file was generated by dcm2niix in a single pass. Details like IntendedFor, Subject ID, Session and tasks are not defined.";
-
-		if (fp != NULL) {
-			fprintf(fp, "%s", readmePre);
-			fprintf(fp, "%s", kDCMdate);
-			fprintf(fp, "%s", readmePost);
-			fclose(fp);
-		}
-	}
-	snprintf(descfnm + strlen(descfnm), PATH_MAX - strlen(descfnm), "%s", "dataset_description.json");
-	if (!is_fileexists(descfnm)) {
-		FILE *fp = fopen(descfnm, "w");
-		// 1.7.0 introduced B0FieldIdentifier/B0FieldSource, which the
-		// reproinx.py post-pass writes; declare a version that supports them.
-		static const char readme[] = "{\n    \"Name\": \"dcm2niix dummy dataset\",\n    \"Authors\": [\"Chris Rorden\", \"Alex Teghipco\"],\n    \"BIDSVersion\": \"1.8.0\"\n}\n";
-		if (fp != NULL) {
-			fprintf(fp, "%s", readme);
-			fclose(fp);
-		}
-	}
-	if (!isFunc)
-		return; // only functional data gets a task file
-	// Pick task/acq from caller (reproin %H supplies both); fall back to the
-	// legacy "rest" placeholder when no spec is available (legacy %h path).
-	// The reproinx.py post-pass removes generated bare task-X root stubs when
-	// _acq- variants for the same task exist, and writes TaskName into the
-	// per-series sidecar so bare task runs remain valid.
-	const char *taskNm = (taskName != NULL && taskName[0] != '\0') ? taskName : "rest";
-	const char *acqNm = (acqName != NULL && acqName[0] != '\0') ? acqName : NULL;
-	char taskBase[256];
-	if (acqNm != NULL)
-		snprintf(taskBase, sizeof(taskBase), "task-%s_acq-%s_bold.json", taskNm, acqNm);
-	else
-		snprintf(taskBase, sizeof(taskBase), "task-%s_bold.json", taskNm);
-	snprintf(taskfnm + strlen(taskfnm), PATH_MAX - strlen(taskfnm), "%s", taskBase);
-	if (!is_fileexists(taskfnm)) {
-		FILE *fp = fopen(taskfnm, "w");
-		if (fp != NULL) {
-			if (strcmp(taskNm, "rest") == 0) {
-				// Preserve historical CogAtlasID hint for the canonical "rest" task.
-				fprintf(fp, "{\n\"TaskName\": \"%s\",\n\"CogAtlasID\": \"https://www.cognitiveatlas.org/task/id/trm_4c8a834779883/\"\n}\n", taskNm);
-			} else {
-				fprintf(fp, "{\n\"TaskName\": \"%s\"\n}\n", taskNm);
-			}
-			fclose(fp);
-		}
-	}
-}
-
 int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts opts) {
 	bool isListOnly = (opts.numSeries < 0); // -n -1 reports this name: never create or delete files
 	char pth[PATH_MAX] = {""};
@@ -4683,8 +4452,6 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 		strcpy(inname, "T%t_N%n_S%s");
 	}
 	const char kTempPathSeparator = '\a';
-	char pathSep[2] = {"a"};
-	pathSep[0] = kTempPathSeparator;
 	for (size_t pos = 0; pos < strlen(inname); pos++)
 		if ((inname[pos] == '\\') || (inname[pos] == '/'))
 			inname[pos] = kTempPathSeparator;
@@ -4727,203 +4494,6 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 				strcat(outname, opts.indirParent);
 			if (f == 'G')
 				strcat(outname, dcm.accessionNumber);
-			if (f == 'H') {
-				// nii_createFilename runs once per series; emit the experimental
-				// warning only once per process so a 1700-file study does not
-				// repeat it for every series.
-				static bool warnedHazardousBids = false;
-				if (!warnedHazardousBids) {
-					printWarning("hazardous (%%h) or reproin (%%H) bids naming experimental\n");
-					warnedHazardousBids = true;
-				}
-				bool isReproin = (inname[pos] == 'H');
-				if (isReproin) {
-					// One-pass ReproIn emulation. See REPROIN.md and console/reproin.cpp
-					// for design notes and known limitations (B0FieldIdentifier,
-					// IntendedFor, etc. require a second pass).
-					struct TReproinSpec spec;
-					bool specOk = reproinParseSpec(&dcm, &spec);
-					// Append <study> hierarchy from StudyDescription (or
-					// PerformedProcedureStepDescription as fallback). When
-					// `-br <name>` is supplied, override that derivation:
-					//   -br <name>  -> use <name> as the project subdir
-					//   -br ""      -> no project subdir; use -o as BIDS root
-					// (-br . is normalised to "" by the CLI parser so callers
-					// have a portable way to say "no subdir" on shells that
-					// strip empty argv.)
-					char studyPth[PATH_MAX] = {""};
-					if (opts.isBidsRoot) {
-						snprintf(studyPth, sizeof(studyPth), "%s", opts.bidsRoot);
-						// Apply the same path-safety scrub as the
-						// StudyDescription-derived default so '-br ../escape'
-						// or '-br /tmp/other' can't write outside -o.
-						reproinSanitizeProjectPath(studyPth);
-					} else {
-						reproinBuildStudyPath(&dcm, studyPth, sizeof(studyPth));
-					}
-					if (strlen(studyPth) > 0) {
-						if ((strlen(pth) > 0) && (pth[strlen(pth) - 1] != kPathSeparator)) {
-							if (strlen(pth) + 1 >= sizeof(pth)) {
-								printError("ReproIn output path too long\n");
-								return EXIT_FAILURE;
-							}
-							strcat(pth, kFileSep);
-						}
-						if (strlen(pth) + strlen(studyPth) >= sizeof(pth)) {
-							printError("ReproIn output path too long\n");
-							return EXIT_FAILURE;
-						}
-						strcat(pth, studyPth);
-						if (!isListOnly)
-							mkDirs(pth);
-					}
-					if (!isListOnly)
-						createDummyBidsBoilerplate(pth, (specOk && strcmp(spec.datatype, "func") == 0),
-												   specOk ? spec.task : NULL, specOk ? spec.acq : NULL);
-					// Report once per converted series: not per file in rename mode, nor
-					// for the -h example name (no SeriesInstanceUID).
-					bool isReport = dcm.seriesInstanceUID[0] != '\0';
-					// -ba y strips SeriesInstanceUID as a source link; keep it out of logs too.
-					const char *reportUID = opts.isAnonymizeBIDS ? "(anonymized)" : dcm.seriesInstanceUID;
-					if (specOk) {
-						isAddNamePostFixes = false;
-						if (isReport && spec.hasPrefix)
-							printWarning("ReproIn: ignored text before datatype: SeriesNumber=%ld ProtocolName=\"%s\"\n", dcm.seriesNum, dcm.protocolName);
-						bool isMultiEcho = dcm.isMultiEcho;
-						// Subject: -bi when set (scrubbed below); else heudiconv-style fixup
-						// of PatientID. reproinFixupSubjectId scrubs internally.
-						char subjectVal[kOptsStr];
-						if (strlen(opts.bidsSubject) > 0) {
-							snprintf(subjectVal, sizeof(subjectVal), "%s", opts.bidsSubject);
-							reproinSanitizeLabel(subjectVal);
-						} else {
-							reproinFixupSubjectId(dcm.patientID, subjectVal, sizeof(subjectVal));
-						}
-						// Session: spec _ses- > -bv > omit segment. {date}/DATE resolve to
-						// studyDate. reproinResolveSession scrubs internally.
-						char sessionVal[kOptsStr];
-						reproinResolveSession(&spec, &dcm, opts.bidsSession,
-											  sessionVal, sizeof(sessionVal));
-						char repName[PATH_MAX];
-						bool built = reproinBuildFilename(&spec,
-														  subjectVal, sessionVal,
-														  dcm.echoNum, isMultiEcho,
-														  repName, sizeof(repName));
-						if (built) {
-							// reproinBuildFilename uses native path separators;
-							// convert to the temp separator used by this loop.
-							for (size_t i = 0; i < strlen(repName); i++) {
-								if (repName[i] == kPathSeparator)
-									repName[i] = kTempPathSeparator;
-							}
-							strcat(outname, repName);
-						} else {
-							specOk = false;
-							if (isReport && subjectVal[0] == '\0')
-								printWarning("ReproIn: PatientID has no alphanumerics (use -bi), saved to Unknown/: SeriesNumber=%ld SeriesInstanceUID=%s\n",
-											 dcm.seriesNum, reportUID);
-						}
-					} else if (isReport) // Name the series so the user can fix the protocol (or the DICOMs).
-						printWarning("ReproIn: invalid ProtocolName, saved to Unknown/: SeriesNumber=%ld SeriesInstanceUID=%s ProtocolName=\"%s\"\n",
-									 dcm.seriesNum, reportUID, dcm.protocolName);
-					if (!specOk) {
-						// Fallback: legacy "Unknown/<series>_<protocol>" basename.
-						strcat(outname, "Unknown");
-						snprintf(newstr, PATH_MAX, "%c", kTempPathSeparator);
-						strcat(outname, newstr);
-						snprintf(newstr, PATH_MAX, "%ld", dcm.seriesNum);
-						strcat(outname, newstr);
-						strcat(outname, "_");
-						strcat(outname, dcm.protocolName);
-					}
-				} else {
-					// Legacy hazardous (%h) path.
-					// Subject: -bi when set, else heudiconv-style PatientID
-					// fixup, else literal "1" (legacy fallback).
-					// Subject/session sanitization: the %H path already filters
-					// -bi/-bv through reproinSanitizeLabel; the %h path now does
-					// the same so a hostile CLI value can't inject path
-					// separators or `..` segments. snprintf bounds the copy so
-					// strcat of "sub-"/"ses-" + the scrubbed value can't overflow
-					// the local kOptsStr buffer (audit H6).
-					char bidsSubject[kOptsStr] = "sub-";
-					if (strlen(opts.bidsSubject) > 0) {
-						char subjScrub[kOptsStr];
-						snprintf(subjScrub, sizeof(subjScrub), "%s", opts.bidsSubject);
-						reproinSanitizeLabel(subjScrub);
-						if (strlen(subjScrub) > 0 &&
-							strlen(bidsSubject) + strlen(subjScrub) < sizeof(bidsSubject))
-							strcat(bidsSubject, subjScrub);
-						else
-							strcat(bidsSubject, "1");
-					} else {
-						char subjGuess[kOptsStr] = "";
-						if (strlen(dcm.patientID) > 0)
-							reproinFixupSubjectId(dcm.patientID, subjGuess, sizeof(subjGuess));
-						if (strlen(subjGuess) > 0)
-							strcat(bidsSubject, subjGuess);
-						else
-							strcat(bidsSubject, "1");
-					}
-					// Session: -bv when set, else "YYYYMMDDTHHMMSS" from
-					// studyDate+studyTime when both present (studyTime is
-					// "HHMMSS.fff", truncate to first 6 chars). 'T' separator
-					// matches ISO 8601 compact form and keeps the label
-					// alphanumeric — BIDS forbids '-'/'_' in session labels
-					// (bids-validator error code 63).
-					char bidsSession[kOptsStr] = "ses-";
-					if (strlen(opts.bidsSession) > 0) {
-						char sessScrub[kOptsStr];
-						snprintf(sessScrub, sizeof(sessScrub), "%s", opts.bidsSession);
-						reproinSanitizeLabel(sessScrub);
-						if (strlen(sessScrub) > 0 &&
-							strlen(bidsSession) + strlen(sessScrub) < sizeof(bidsSession))
-							strcat(bidsSession, sessScrub);
-						else
-							strcat(bidsSession, "1");
-					} else if (strlen(dcm.studyDate) > 0 && strlen(dcm.studyTime) >= 6) {
-						char sessGuess[kOptsStr];
-						snprintf(sessGuess, sizeof(sessGuess), "%sT%.6s", dcm.studyDate, dcm.studyTime);
-						reproinSanitizeLabel(sessGuess);
-						if (strlen(sessGuess) > 0)
-							strcat(bidsSession, sessGuess);
-						else
-							strcat(bidsSession, "1");
-					} else {
-						strcat(bidsSession, "1");
-					}
-					if (!isListOnly)
-						createDummyBidsBoilerplate(pth, (strstr(dcm.CSA.bidsDataType, "func") != NULL), NULL, NULL);
-					if (strlen(dcm.CSA.bidsDataType) < 1) {
-						strcat(outname, "Unknown");
-						snprintf(newstr, PATH_MAX, "%c", kTempPathSeparator);
-						strcat(outname, newstr);
-						snprintf(newstr, PATH_MAX, "%ld", dcm.seriesNum);
-						strcat(outname, newstr);
-						strcat(outname, "_");
-						strcat(outname, dcm.protocolName);
-					} else {
-						isAddNamePostFixes = false;
-						strcat(outname, bidsSubject);
-						strcat(outname, pathSep);
-						strcat(outname, bidsSession);
-						strcat(outname, pathSep);
-						strcat(outname, dcm.CSA.bidsDataType);
-						strcat(outname, pathSep);
-						strcat(outname, bidsSubject);
-						strcat(outname, "_");
-						strcat(outname, bidsSession);
-						if (strstr(dcm.CSA.bidsDataType, "func") != NULL) {
-							strcat(outname, "_task-");
-							if (strlen(dcm.CSA.bidsTask) > 0)
-								strcat(outname, dcm.CSA.bidsTask);
-							else
-								strcat(outname, "rest");
-						}
-						strcat(outname, dcm.CSA.bidsEntitySuffix);
-					}
-				}
-			}
 			if (f == 'I')
 				strcat(outname, dcm.patientID);
 			if (f == 'J')
@@ -10459,8 +10029,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 	if (opts.numSeries >= 0) // issue453
 		bidsStatus = nii_SaveBIDSX(bidsPathoutname, dcmList[dcmSort[0].indx], opts, &hdr0, nameList->str[dcmSort[0].indx], dti4D);
 	if (opts.isOnlyBIDS) {
-		if (isBIDSSidecar && (bidsStatus == EXIT_SUCCESS))
-			reproinAppendProvenance(bidsPathoutname, dcmList[dcmSort[0].indx], opts);
 		// note we waste time loading every image, however this ensures hdr0 matches actual output
 		free(imgM);
 		return bidsStatus;
@@ -10725,12 +10293,8 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 	if ((opts.isRotate3DAcq) && (opts.isCrop) && (dcmList[indx0].is3DAcq) && (!dcmList[indx0].isEPI) && (hdr0.dim[3] > 1) && (hdr0.dim[0] < 4)) // for T1 scan: && (dcmList[indx0].TE < 25)
 		returnCode = nii_saveCrop(pathoutname, hdr0, imgM, opts, dcmList[dcmSort[0].indx]);														// n.b. must be run AFTER nii_setOrtho()!
 	free(imgM);
-	if (isBIDSSidecar) {
-		if (returnCode == EXIT_SUCCESS)
-			reproinAppendProvenance(bidsPathoutname, dcmList[dcmSort[0].indx], opts);
-		else
-			removeBIDSSidecar(bidsPathoutname);
-	}
+	if (isBIDSSidecar && (returnCode != EXIT_SUCCESS))
+		removeBIDSSidecar(bidsPathoutname);
 	if (dcmList[dcmSort[0].indx].xyzDim[0] > 1)
 		returnCode = kEXIT_INCOMPLETE_VOLUMES_FOUND; // issue515
 	return returnCode;								 // EXIT_SUCCESS;
@@ -13316,13 +12880,8 @@ void setDefaultOpts(struct TDCMopts *opts, const char *argv[]) { // either "setD
 	strcpy(opts->optsname, "");
 	strcpy(opts->indirParent, "");
 	strcpy(opts->imageComments, "");
-	strcpy(opts->bidsSubject, "");
-	strcpy(opts->bidsSession, "");
-	strcpy(opts->bidsRoot, "");
-	opts->isBidsRoot = false;
 	opts->isOnlySingleFile = false; // convert all files in a directory, not just a single file
 	opts->isOneDirAtATime = false;
-	opts->isGuessBidsFilename = true;
 	opts->isForceStackSameSeries = 2; // automatic: stack CTs, do not stack MRI
 	opts->isForceStackDCE = true;
 	opts->isIgnoreSeriesInstanceUID = false;

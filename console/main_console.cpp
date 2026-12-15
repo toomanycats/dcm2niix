@@ -52,7 +52,6 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 	printf("  -a : adjacent DICOMs (images from same series always in same folder) for faster conversion (n/y, default n)\n");
 	printf("  -b : BIDS sidecar (y/n/o [o=only: no NIfTI], default %c)\n", bool2Char(opts.isCreateBIDS));
 	printf("   -ba : anonymize BIDS (y=strip dates+PII, n=keep both, o=strip PII only, default %c)\n", bool2Char(opts.isAnonymizeBIDS));
-	printf("   -br : reproin project subfolder for '-f %%H' (e.g. '-br MyStudy'; '.' uses -o as the BIDS root)\n");
 	printf("  -c : comment stored in NIfTI aux_file (up to 24 characters e.g. '-c VIP', empty to anonymize e.g. 0020,4000 e.g. '-c \"\"')\n");
 	printf("  -d : directory search depth. Convert DICOMs in sub-folders of in_folder? (0..9, default %d)\n", opts.dirSearchDepth);
 #ifdef mySegmentByAcq
@@ -299,7 +298,7 @@ int main(int argc, const char *argv[]) {
 					// n = no anon  (keep both — useful when downstream tooling
 					//               will scrub later)
 					// o = omit PII only (strip patient block, keep dates) —
-					//     privacy-preserving middle ground for reproinx.py
+					//     privacy-preserving middle ground
 					opts.isOmitPiiBIDS = false;
 					if ((argv[i][0] == 'n') || (argv[i][0] == 'N') || (argv[i][0] == '0'))
 						opts.isAnonymizeBIDS = false;
@@ -308,19 +307,6 @@ int main(int argc, const char *argv[]) {
 						opts.isOmitPiiBIDS = true;
 					} else
 						opts.isAnonymizeBIDS = true;
-				} else if (argv[i][2] == 'i') { //"-bi M2022" provide BIDS subject ID
-					i++;
-					snprintf(opts.bidsSubject, kOptsStr - 1, "%s", argv[i]);
-				} else if (argv[i][2] == 'v') { //"-bv 1222" provide BIDS subject visit
-					i++;
-					snprintf(opts.bidsSession, kOptsStr - 1, "%s", argv[i]);
-				} else if (argv[i][2] == 'r') { //"-br MyStudy" override the reproin project subdirectory name; "-br ." means no subdir (use -o as BIDS root)
-					i++;
-					opts.isBidsRoot = true;
-					if (strcmp(argv[i], ".") == 0)
-						opts.bidsRoot[0] = '\0';
-					else
-						snprintf(opts.bidsRoot, kOptsStr - 1, "%s", argv[i]);
 				} else
 					printf("Error: Unknown command line argument: '%s'\n", argv[i]);
 			} else if ((argv[i][1] == 'c') && ((i + 1) < argc)) {
@@ -332,7 +318,7 @@ int main(int argc, const char *argv[]) {
 				i++;
 				if ((argv[i][0] >= '0') && (argv[i][0] <= '9'))
 					opts.dirSearchDepth = abs((int)strtol(argv[i], NULL, 10));
-	} else if ((argv[i][1] == 'g') && ((i + 1) < argc)) {
+			} else if ((argv[i][1] == 'g') && ((i + 1) < argc)) {
 				i++;
 				if (invalidParam(i, argv))
 					return kEXIT_INVALID_PARAM;

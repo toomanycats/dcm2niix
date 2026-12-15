@@ -16,4 +16,4 @@ Adding a `.cpp` requires all source-list surfaces to agree: `console/CMakeLists.
 
 ## Related References
 
-Build and packaging details live in `docs/BUILD.md`; parser hazards live in `docs/PARSER_GOTCHAS.md`; BIDS/ReproIn hazards live in `docs/BIDS_REPROIN.md`; MRS hazards live in `docs/MRS.md`.
+Build and packaging details live in `docs/BUILD.md`; parser hazards live in `docs/PARSER_GOTCHAS.md`; MRS hazards live in `docs/MRS.md`.
