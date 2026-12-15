@@ -4648,7 +4648,7 @@ void createDummyBidsBoilerplate(char *pth, bool isFunc, const char *taskName, co
 }
 
 int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts opts) {
-	bool isListOnly = (opts.numSeries < 0) && !opts.isRenameNotConvert; // -n -1 reports this name: never create or delete files (rename mode ignores -n)
+	bool isListOnly = (opts.numSeries < 0); // -n -1 reports this name: never create or delete files
 	char pth[PATH_MAX] = {""};
 	if (strlen(opts.outdir) > 0) {
 		strcpy(pth, opts.outdir);
@@ -4782,7 +4782,7 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 												   specOk ? spec.task : NULL, specOk ? spec.acq : NULL);
 					// Report once per converted series: not per file in rename mode, nor
 					// for the -h example name (no SeriesInstanceUID).
-					bool isReport = !opts.isRenameNotConvert && dcm.seriesInstanceUID[0] != '\0';
+					bool isReport = dcm.seriesInstanceUID[0] != '\0';
 					// -ba y strips SeriesInstanceUID as a source link; keep it out of logs too.
 					const char *reportUID = opts.isAnonymizeBIDS ? "(anonymized)" : dcm.seriesInstanceUID;
 					if (specOk) {
@@ -4995,19 +4995,11 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 				strcat(outname, newstr);
 			}
 			if (f == 'U') {
-				if (opts.isRenameNotConvert) {
-					snprintf(newstr, PATH_MAX, "%d", dcm.acquNum);
-					strcat(outname, newstr);
-					// isAcquisitionReported = true;
-				} else {
-					snprintf(newstr, PATH_MAX, "%d", dcm.acquNum);
-					strcat(outname, newstr);
-#ifdef mySegmentByAcq
-					// isAcquisitionReported = true;
-#else
-					printWarning("'%%u' in output filename can be misleading (issue 526)\n");
+				snprintf(newstr, PATH_MAX, "%d", dcm.acquNum);
+				strcat(outname, newstr);
+#ifndef mySegmentByAcq
+				printWarning("'%%u' in output filename can be misleading (issue 526)\n");
 #endif
-				}
 			}
 			if (f == 'V') {
 				if (dcm.manufacturer == kMANUFACTURER_BRUKER)
@@ -12698,149 +12690,6 @@ int convert_parRec(char *fnm, struct TDCMopts opts) {
 	return ret;
 } // convert_parRec()
 
-#define BUFFSIZE 32768
-
-static bool isSameFileContent(const char *a, const char *b) {
-	// Byte-compare two files (size first, then content). In rename mode this
-	// distinguishes a true duplicate (identical -> the same DICOM appears twice,
-	// harmless) from a naming collision (distinct files share one output name ->
-	// the -f template is not unique enough).
-	FILE *fa = fopen(a, "rb");
-	FILE *fb = fopen(b, "rb");
-	bool same = false;
-	if ((fa != NULL) && (fb != NULL)) {
-		fseek(fa, 0, SEEK_END);
-		fseek(fb, 0, SEEK_END);
-		if (ftell(fa) == ftell(fb)) { // identical size: compare bytes
-			rewind(fa);
-			rewind(fb);
-			same = true;
-			unsigned char ba[BUFFSIZE], bb[BUFFSIZE];
-			size_t na;
-			while ((na = fread(ba, 1, BUFFSIZE, fa)) > 0) {
-				if ((fread(bb, 1, BUFFSIZE, fb) != na) || (memcmp(ba, bb, na) != 0)) {
-					same = false;
-					break;
-				}
-			}
-			if (ferror(fa) || ferror(fb)) // a read error ends the loop just like EOF: never call that identical
-				same = false;
-		}
-	}
-	if (fa != NULL)
-		fclose(fa);
-	if (fb != NULL)
-		fclose(fb);
-	return same;
-}
-
-int copyFile(char *src_path, char *dst_path, struct TDCMopts *opts) {
-	unsigned char buffer[BUFFSIZE];
-	FILE *fin = fopen(src_path, "rb");
-	if (fin == NULL) {
-		// the R wrapper records a source->target mapping for every EXIT_SUCCESS
-		printError("Check file permissions: Unable to open input %s\n", src_path);
-		return EXIT_FAILURE;
-	}
-	if (is_fileexists(dst_path)) {
-		fclose(fin); // was leaked on every conflict
-		if (isSameFileContent(src_path, dst_path))
-			opts->numRenameSkip++; // byte-identical duplicate: summarized once at end (nii_loadDir)
-		else {
-			printWarning("Naming conflict: distinct input '%s' maps to existing '%s' — use a more specific -f template\n", src_path, dst_path);
-			opts->numRenameConflict++;
-		}
-		return EXIT_SUCCESS;
-	}
-	FILE *fou = fopen(dst_path, "wb");
-	if (fou == NULL) {
-		fclose(fin);
-		printError("Check file permission. Unable to open output %s\n", dst_path);
-		return EXIT_FAILURE;
-	}
-	size_t bytes;
-	bool isCopyOk = true;
-	while (isCopyOk && ((bytes = fread(buffer, 1, BUFFSIZE, fin)) != 0))
-		isCopyOk = (fwrite(buffer, 1, bytes, fou) == bytes);
-	if (ferror(fin))
-		isCopyOk = false;
-	fclose(fin);
-	if (fclose(fou) != 0) // a full disk surfaces here, not at fwrite: the stream buffers
-		isCopyOk = false;
-	if (!isCopyOk) { // a truncated DICOM left on disk reads as a naming conflict on the next run
-		remove(dst_path);
-		printError("Unable to write output %s\n", dst_path);
-		return EXIT_FAILURE;
-	}
-	return EXIT_SUCCESS;
-}
-
-int searchDirRenameDICOM(char *path, int maxDepth, int depth, struct TDCMopts *opts) {
-	int retAll = 0;
-	tinydir_dir dir;
-	if (tinydir_open_sorted(&dir, path) != 0) {
-		if (opts->isVerbose > 0)
-			printMessage("Unable to open %s\n", path);
-		return -1;
-	}
-	if (dir.n_files < 1) {
-		if (opts->isVerbose > 0)
-			printMessage("No files in %s\n", path);
-		return 0;
-	}
-	if (opts->isVerbose > 0)
-		printMessage("Found %zu items in %s\n", dir.n_files, path); //%lu -> %zu
-	for (size_t i = 0; i < dir.n_files; i++) {
-		// If this directory entry is a subdirectory, search it recursively
-		tinydir_file &file = dir._files[i];
-		char filename[768] = "";
-		strcat(filename, path);
-		strcat(filename, kFileSep);
-		strcat(filename, file.name);
-		if ((file.is_dir) && (depth < maxDepth) && (file.name[0] != '.')) {
-			int retSub = searchDirRenameDICOM(filename, maxDepth, depth + 1, opts);
-			if (retSub < 0)
-				return retSub;
-			retAll += retSub;
-		} else if (!file.is_reg) // ignore files "." and ".."
-			;
-		else if ((strlen(file.name) < 1) || (file.name[0] == '.'))
-			; // printMessage("skipping hidden file %s\n", file.name);
-		else if ((strlen(file.name) == 8) && (strcicmp(file.name, "DICOMDIR") == 0))
-			; // printMessage("skipping DICOMDIR\n");
-		else if (isDICOMfile(filename) > 0) {
-			// printMessage("dcm %s \n", filename);
-			struct TDICOMdata dcm = readDICOM(filename); // ignore compile warning - memory only freed on first of 2 passes
-			//~ if ((dcm.isValid) &&((dcm.totalSlicesIn4DOrder != NULL) ||(dcm.patientPositionNumPhilips > 1) || (dcm.CSA.numDti > 1))) { //4D dataset: dti4D arrays require huge amounts of RAM - write this immediately
-			if (dcm.imageNum > 0) { // use imageNum instead of isValid to convert non-images (kWaveformSq will have instance number but is not a valid image)
-				if ((opts->isIgnoreDerivedAnd2D) && ((dcm.isLocalizer) || (strcmp(dcm.sequenceName, "_tfl2d1") == 0) || (strcmp(dcm.sequenceName, "_fl3d1_ns") == 0) || (strcmp(dcm.sequenceName, "_fl2d1") == 0))) {
-					printMessage("Ignoring localizer %s\n", filename);
-				} else if ((opts->isIgnoreDerivedAnd2D && dcm.isDerived)) {
-					printMessage("Ignoring derived %s\n", filename);
-				} else {
-					char outname[PATH_MAX] = {""};
-					if (dcm.echoNum > 1)
-						dcm.isMultiEcho = true; // last resort: Siemens gives different echoes the same image number: avoid overwriting, e.g "-f %r.dcm" should generate "1.dcm", "1_e2.dcm" for multi-echo volumes
-					nii_createFilename(dcm, outname, *opts);
-					// if (isDcmExt) strcat (outname,".dcm");
-					int ret = copyFile(filename, outname, opts);
-					if (ret != EXIT_SUCCESS) {
-						printError("Unable to rename all DICOM images.\n");
-						return -1;
-					}
-					retAll += 1;
-					if (opts->isVerbose > 0)
-						printMessage("Renaming %s -> %s\n", filename, outname);
-				}
-			}
-			free_TDICOMdata_deID_CS(&dcm); // dcm goes out of scope; release its heap deID_CS[]
-		}
-		tinydir_next(&dir);
-	}
-	tinydir_close(&dir);
-	return retAll;
-} // searchDirForDICOM()
-
 // Timing
 #define myTimer
 
@@ -12997,7 +12846,7 @@ int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
 			continue;
 		}
 		dcmList[i] = readDICOMx(nameList.str[i], &prefs, dti4D); // ignore compile warning - memory only freed on first of 2 passes
-		if ((opts->isSkipGSP) && (!opts->isRenameNotConvert))
+		if (opts->isSkipGSP)
 			skipGSPImage(&dcmList[i], opts->isVerbose);
 		if (dcmList[i].compressionScheme == kCompressJP2K)
 			isAnyJP2K = true;
@@ -13030,7 +12879,7 @@ int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
 		printMessage("Stage 2 (Read DICOM headers, Convert 4D) required %f seconds.\n", ((float)(clock() - start)) / CLOCKS_PER_SEC);
 	start = clock();
 #endif
-	if ((opts->isRenameNotConvert) || (opts->onlySearchDirForDICOM != 0)) {
+	if (opts->onlySearchDirForDICOM != 0) {
 		for (int i = 0; i < (int)nameList.numItems; i++)
 			free_TDICOMdata_deID_CS(&dcmList[i]);
 		free(dcmList);
@@ -13334,19 +13183,6 @@ int nii_loadDir(struct TDCMopts *opts) {
 		strcpy(opts->indir, indir);
 		return nii_loadDirCore(opts->indir, opts);
 	}
-	if (opts->isRenameNotConvert) {
-		opts->numRenameSkip = 0;
-		opts->numRenameConflict = 0;
-		int nConvert = searchDirRenameDICOM(opts->indir, opts->dirSearchDepth, 0, opts);
-		if (nConvert < 0)
-			return kEXIT_RENAME_ERROR;
-		printMessage("Converted %d DICOMs\n", nConvert);
-		if (opts->numRenameSkip > 0)
-			printMessage("%d duplicate(s) skipped (byte-identical to already-saved file)\n", opts->numRenameSkip);
-		if (opts->numRenameConflict > 0) // distinct inputs collided on one output name
-			return kEXIT_SOME_OK_SOME_BAD;
-		return EXIT_SUCCESS;
-	}
 	if ((isFile) && (opts->isOnlySingleFile))
 		return singleDICOM(opts, indir);
 	if (opts->isOneDirAtATime) {
@@ -13486,7 +13322,6 @@ void setDefaultOpts(struct TDCMopts *opts, const char *argv[]) { // either "setD
 	opts->isBidsRoot = false;
 	opts->isOnlySingleFile = false; // convert all files in a directory, not just a single file
 	opts->isOneDirAtATime = false;
-	opts->isRenameNotConvert = false;
 	opts->isGuessBidsFilename = true;
 	opts->isForceStackSameSeries = 2; // automatic: stack CTs, do not stack MRI
 	opts->isForceStackDCE = true;
@@ -13512,8 +13347,6 @@ void setDefaultOpts(struct TDCMopts *opts, const char *argv[]) { // either "setD
 	opts->onlySearchDirForDICOM = 0;
 	opts->isProgress = 0;
 	opts->nameConflictBehavior = kNAME_CONFLICT_ADD_SUFFIX;
-	opts->numRenameSkip = 0;
-	opts->numRenameConflict = 0;
 #ifdef myDisableZLib
 	opts->gzLevel = 6;
 #else

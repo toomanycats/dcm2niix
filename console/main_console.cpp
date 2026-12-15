@@ -75,7 +75,6 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 	printf("  -o : output directory (omit to save to input folder)\n");
 	printf("  -p : Philips precise float (not display) scaling (y/n/o, default y; o to override and ignore variable intensity scaling)\n");
 	printf("  -q : only search directory for DICOMs (y/l/n, default y) [y=show number of DICOMs found, l=additionally list DICOMs found, n=no]\n");
-	printf("  -r : rename instead of convert DICOMs (y/n, default n)\n");
 	printf("  -s : single file mode, do not convert other images in folder (y/n, default n)\n");
 // text notes replaced with BIDS: this function is deprecated
 // printf("  -t : text notes includes private patient details (y/n, default n)\n");
@@ -427,12 +426,6 @@ int main(int argc, const char *argv[]) {
 					opts.isPhilipsFloatNotDisplayScaling = false;
 				else
 					opts.isPhilipsFloatNotDisplayScaling = true;
-			} else if ((argv[i][1] == 'r') && ((i + 1) < argc)) {
-				i++;
-				if (invalidParam(i, argv))
-					return kEXIT_INVALID_PARAM;
-				if ((argv[i][0] == 'y') || (argv[i][0] == 'Y'))
-					opts.isRenameNotConvert = true;
 			} else if ((argv[i][1] == 'q') && ((i + 1) < argc)) {
 				i++;
 				if (invalidParam(i, argv))
@@ -565,12 +558,6 @@ int main(int argc, const char *argv[]) {
 		printf("n.b. Setting directory search depth of zero invokes internal gz (network mode)\n");
 	}
 #endif
-	if ((opts.isRenameNotConvert) && (!isOutNameSpecified)) { // sensible naming scheme for renaming option
-// strcpy(opts.filename,argv[i]);
-// 2019 - now include "%o" to append media SOP UID, as instance number is not required to be unique
-		strcpy(opts.filename, "%t/%s_%p/%4r_%o.dcm"); // nrrd or nhdr (unix folders)
-		printf("renaming without output filename, assuming '-f %s'\n", opts.filename);
-	}
 	if (isSaveIni)
 		saveIniFile(opts);
 	// printf("%d %d",argc,lastCommandArg);
