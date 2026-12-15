@@ -8,8 +8,6 @@
 extern "C" {
 #endif
 
-#define kSeriesListJSON (-2) // opts.numSeries: write <outdir>/dcm2niix_series.json, convert none
-
 #include <stdbool.h>
 #include <string.h>
 #include "nifti1.h"
@@ -46,7 +44,7 @@ struct TDCMopts {
 	// -r rename mode removed
 	char filename[kOptsStr], outdir[kOptsStr], indir[kOptsStr], pigzname[kOptsStr], optsname[kOptsStr], indirParent[kOptsStr], imageComments[24];
 	double seriesNumber[MAX_NUM_SERIES]; // requires double must store -1 (report but do not convert) as well as seriesUidCrc (uint32)
-	long numSeries; // -1: report series, -2 (kSeriesListJSON): list series as JSON
+	long numSeries; // -1: report series
 };
 void saveIniFile(struct TDCMopts opts);
 void setDefaultOpts(struct TDCMopts *opts, const char *argv[]); // either "setDefaultOpts(opts,NULL)" or "setDefaultOpts(opts,argv)" where argv[0] is path to search

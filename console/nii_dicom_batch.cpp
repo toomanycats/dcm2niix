@@ -7908,7 +7908,7 @@ void loadOverlay(char *imgname, unsigned char *img, int offset, int x, int y, in
 	return;
 } // loadOverlay()
 
-// ---------------------------------------------------------------------------
+#if 0 // physio writers removed: physio DICOMs are detected and skipped; delete this block
 // Siemens XA-line PhysioLogging support
 // ---------------------------------------------------------------------------
 // XA30/XA60 scanners (syngo MR XA*) export physio recordings as Raw Data
@@ -9289,14 +9289,7 @@ static int cmrrPhysioConvert(struct TDICOMdata d, const char *infname,
 	}
 	return EXIT_SUCCESS;
 }
-
-static const char *mrsManufacturerStr(int m);
-
-// -n -2: series listing for front ends (pick series, refuse mixed exams) without decoding pixels.
-// The file is a JSON array that stays valid after every append: "[]" -> "[{..}]" -> "[{..},\n{..}]".
-static void seriesListJSONPath(char *fn, size_t n, const char *outdir) {
-	snprintf(fn, n, "%s%cdcm2niix_series.json", outdir, kPathSeparator);
-}
+#endif // physio writers removed
 
 // The value -n compares, as in saveDcm2NiiCore: CRC + (sub-series or echo - 1) / 10.
 static double seriesSelectValue(const struct TDICOMdata *d, int segVol) {
@@ -9316,6 +9309,7 @@ static bool isSeriesSelected(const struct TDICOMdata *d, int segVol, const struc
 	return false;
 }
 
+#if 0 // -n -2 series listing removed
 static int seriesListJSONAppend(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmList[], struct TSearchList *nameList, struct TDCMopts opts, int segVol) {
 	struct TDICOMdata *d = &dcmList[dcmSort[0].indx];
 	if (strlen(d->protocolName) < 1)
@@ -9372,60 +9366,14 @@ static int seriesListJSONAppend(int nConvert, struct TDCMsort dcmSort[], struct 
 	}
 	return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
+#endif // -n -2 series listing removed
 
 int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmList[], struct TSearchList *nameList, struct TDCMopts opts, struct TDTI4D *dti4D, int segVol) {
-	if (opts.numSeries == kSeriesListJSON)
-		return seriesListJSONAppend(nConvert, dcmSort, dcmList, nameList, opts, segVol);
-
-	// Siemens PMU short-circuit. The DICOM is a Raw Data Storage SOP
-	// carrying a physio payload at (7FE1,1010) — either a gzip-XML XA-line
-	// PhysioLogging document or a legacy CMRR Multi-Band binary blob. In
-	// both cases skip the NIfTI machinery and emit BIDS physio sidecars
-	// directly. nii_createFilename is invoked on a local TDICOMdata copy
-	// with isRawDataStorage suppressed so the "_Raw" suffix doesn't pollute
-	// the BIDS `_recording-<label>_physio` filename.
-	{
-		uint64_t pIdx = dcmSort[0].indx;
-		if (dcmList[pIdx].isXAPhysio || dcmList[pIdx].isCMRRPhysio) {
-			// this writer runs before the -n filter below: -n -1 converts nothing, -n CRC only the listed series
-			if ((opts.numSeries < 0) || ((opts.numSeries > 0) && !isSeriesSelected(&dcmList[pIdx], segVol, opts)))
-				return EXIT_SUCCESS;
-			// Discard SBRef physio. The SBRef (single-band reference) is a
-			// single-volume calibration acquisition; its paired physio
-			// recording is useless for time-series physio modelling
-			// (RETROICOR etc.) and downstream tools (fmriprep) pair physio
-			// with the multi-volume BOLD, not the SBRef. Siemens XA-line
-			// protocols that bundle a legacy CMRR multiband SBRef alongside
-			// a Siemens product BOLD emit BOTH an SBRef physio AND a BOLD
-			// physio with overlapping BIDS stems; keeping the SBRef physio
-			// would either collide (same stem after reproin parsing strips
-			// the SeriesDescription suffix) or clutter the tree. Detection:
-			// the source SeriesDescription includes the "_SBRef" substring
-			// (Siemens convention; matches the same signal we use to
-			// classify the imaging SBRef at line ~8436).
-			//
-			// Note on naming vs format: the SeriesDescription suffix
-			// ("_PhysioLog" / "_SBRef_PMU") reflects the SOURCE acquisition's
-			// role, not the (7FE1,1010) payload binary format. On Siemens
-			// XA60 we observe a "_PhysioLog"-suffixed series carrying CMRR
-			// PMU binary (parser sets isCMRRPhysio=true via the validated
-			// log-fname sniff) and a "_SBRef_PMU"-suffixed series carrying
-			// gzip-XML PhysioLog (parser sets isXAPhysio=true via the gzip
-			// magic). The discard gate is therefore on SeriesDescription,
-			// not on the isXAPhysio/isCMRRPhysio format flags.
-			if (strstr(dcmList[pIdx].seriesDescription, "_SBRef") != NULL) {
-				if (opts.isVerbose > 0)
-					printMessage("Skipping SBRef physio series %ld (%s); the paired BOLD physio is the time-series source\n", dcmList[pIdx].seriesNum, dcmList[pIdx].seriesDescription);
-				return EXIT_SUCCESS;
-			}
-			struct TDICOMdata dPhysio = dcmList[pIdx];
-			dPhysio.isRawDataStorage = false;
-			char baseName[PATH_MAX] = {""};
-			nii_createFilename(dPhysio, baseName, opts);
-			if (dcmList[pIdx].isXAPhysio)
-				return xaPhysioConvert(dcmList[pIdx], nameList->str[pIdx], baseName, opts);
-			return cmrrPhysioConvert(dcmList[pIdx], nameList->str[pIdx], baseName, opts);
-		}
+	// Physio DICOMs (XA PhysioLogging, CMRR PMU) are detected but not converted
+	if (dcmList[dcmSort[0].indx].isXAPhysio || dcmList[dcmSort[0].indx].isCMRRPhysio) {
+		if (opts.isVerbose > 0)
+			printMessage("Skipping physio series %ld (%s)\n", dcmList[dcmSort[0].indx].seriesNum, dcmList[dcmSort[0].indx].seriesDescription);
+		return EXIT_SUCCESS;
 	}
 
 	bool iVaries = intensityScaleVaries(nConvert, dcmSort, dcmList);
@@ -10300,6 +10248,7 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 	return returnCode;								 // EXIT_SUCCESS;
 } // saveDcm2NiiCore()
 
+#if 0 // MRS writers removed: MRS DICOMs are detected and skipped; delete this block
 // Returns true when a single-frame MRS DICOM is named as a standalone
 // water-reference acquisition (no main FID + no trailing companion; the
 // DICOM itself IS the water reference). spec2nii lands these as `_mrsref`.
@@ -11632,17 +11581,16 @@ int saveDcm2NiiMRSI(int nConvert, struct TDCMsort dcmSort[],
 	free(fid);
 	return ret;
 }
+#endif // MRS writers removed
 
 int saveDcm2Nii(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmList[], struct TSearchList *nameList, struct TDCMopts opts, struct TDTI4D *dti4D) {
-	// MRS dispatch: a series of MR Spectroscopy DICOMs uses its own pipeline
-	// (FID extraction + complex-valued 5D output). The image-data branch
-	// below assumes scalar pixel data and would mangle the FID.
+	// MR Spectroscopy DICOMs are detected but not converted
 	if ((nConvert > 0) && dcmList[dcmSort[0].indx].isMRS) {
-		if (opts.numSeries == kSeriesListJSON)
-			return seriesListJSONAppend(nConvert, dcmSort, dcmList, nameList, opts, -1);
-		if ((opts.numSeries < 0) || ((opts.numSeries > 0) && !isSeriesSelected(&dcmList[dcmSort[0].indx], -1, opts))) // the MRS writer ignores -n
-			return EXIT_SUCCESS;
-		return saveDcm2NiiMRS(nConvert, dcmSort, dcmList, nameList, opts);
+		if (opts.isVerbose > 0)
+			printMessage("Skipping MR spectroscopy series %ld (%s)\n", dcmList[dcmSort[0].indx].seriesNum, dcmList[dcmSort[0].indx].seriesDescription);
+		for (int i = 0; i < nConvert; ++i)
+			dcmList[dcmSort[i].indx].converted2NII = 1;
+		return EXIT_SUCCESS;
 	}
 	// this wrapper does nothing if all the images share the same echo time and scale
 	//  however, it segments images when these properties vary
@@ -12713,19 +12661,6 @@ int nii_loadDir(struct TDCMopts *opts) {
 			}
 		}
 	getFileNameX(opts->indirParent, opts->indir, 512);
-	if (opts->numSeries == kSeriesListJSON) { // start an empty array; each series appends
-		char fn[2048];
-		seriesListJSONPath(fn, sizeof(fn), opts->outdir);
-		FILE *fp = fopen(fn, "wb");
-		bool ok = (fp != NULL) && (fputs("[]\n", fp) >= 0);
-		if (fp)
-			ok = (fclose(fp) == 0) && ok;
-		if (!ok) {
-			remove(fn);
-			printError("Unable to write series listing %s\n", fn);
-			return kEXIT_OUTPUT_FOLDER_READ_ONLY;
-		}
-	}
 	if (isFile && ((isExt(indir, ".v"))))
 		return convert_foreign(indir, *opts);
 	if (isFile && ((isExt(indir, ".par")) || (isExt(indir, ".rec")))) {

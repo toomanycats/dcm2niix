@@ -518,9 +518,7 @@ int main(int argc, const char *argv[]) {
 			} else if ((argv[i][1] == 'n') && ((i + 1) < argc)) {
 				i++;
 				double seriesNumber = atof(argv[i]);
-				if (seriesNumber <= kSeriesListJSON)
-					opts.numSeries = kSeriesListJSON; // list series as JSON: convert none
-				else if (seriesNumber < 0)
+				if (seriesNumber < 0)
 					opts.numSeries = -1.0; // report series: convert none
 				else if ((opts.numSeries >= 0) && (opts.numSeries < MAX_NUM_SERIES)) {
 					opts.seriesNumber[opts.numSeries] = seriesNumber;
