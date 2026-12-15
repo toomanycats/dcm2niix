@@ -135,7 +135,6 @@ static const int kMaxDTI4D = kMaxSlice2D; // issue460: maximum number of DTI dir
 #define kEXIT_OUTPUT_FOLDER_INVALID 6
 #define kEXIT_OUTPUT_FOLDER_READ_ONLY 7
 #define kEXIT_SOME_OK_SOME_BAD 8
-#define kEXIT_RENAME_ERROR 9
 #define kEXIT_INCOMPLETE_VOLUMES_FOUND 10 // issue 515
 #define kEXIT_NOMINAL 11				  // did not expect to convert files
 #define kEXIT_INVALID_PARAM 12			  // issue 1020: bad CLI option or missing value
