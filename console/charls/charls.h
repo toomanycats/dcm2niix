@@ -8,29 +8,8 @@
 
 #include "publictypes.h"
 
-// Windows and building CharLS DLL itself.
-#if defined(WIN32) && defined(CHARLS_DLL_BUILD)
-#define CHARLS_IMEXPORT(returntype) __declspec(dllexport) returntype __stdcall  // NOLINT
-#endif
-
-// Non-windows (static linking)
-#if !defined(CHARLS_IMEXPORT) && !defined(_WIN32)
+// Static linking on Linux
 #define CHARLS_IMEXPORT(returntype) returntype
-#endif
-
-// Windows static linking
-#if !defined(CHARLS_IMEXPORT) && defined(CHARLS_STATIC)
-#define CHARLS_IMEXPORT(returntype) returntype
-#endif
-
-// Windows DLL
-#if !defined(CHARLS_IMEXPORT) && defined(CHARLS_DLL)
-#define CHARLS_IMEXPORT(returntype) __declspec(dllimport) returntype __stdcall
-#endif
-
-#if !defined(CHARLS_IMEXPORT)
-#error Please #define CHARLS_STATIC or CHARLS_DLL before including "charls.h" to indicate if CharLS is built as a static library or as a dll.
-#endif
 
 
 #ifdef __cplusplus

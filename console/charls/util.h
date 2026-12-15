@@ -31,24 +31,11 @@ std::unique_ptr<T> make_unique(Args&&... args)
 // Note: usage of FORCE_INLINE may be reduced in the future as the latest generation of C++ compilers
 // can handle optimization by themselves.
 #ifndef FORCE_INLINE
-#  ifdef _MSC_VER
-#    ifdef NDEBUG
-#      define FORCE_INLINE __forceinline
-#    else
-#      define FORCE_INLINE
-#    endif
-#  else
-#    define FORCE_INLINE
-#  endif
+#  define FORCE_INLINE
 #endif
 
-#ifdef _MSC_VER
-#define WARNING_SUPPRESS(x) __pragma(warning(push)) __pragma(warning(disable : x))
-#define WARNING_UNSUPPRESS() __pragma(warning(pop))
-#else
 #define WARNING_SUPPRESS(x)
 #define WARNING_UNSUPPRESS()
-#endif
 
 
 constexpr size_t int32_t_bit_count = sizeof(int32_t) * 8;

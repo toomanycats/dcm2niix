@@ -72,12 +72,6 @@
 //                           external functions njAlloc(), njFreeMem(),
 //                           njFillMem() and njCopyMem() need to be defined
 //                           and implemented somewhere.
-// NJ_USE_WIN32=0          = Normal mode (default).
-// NJ_USE_WIN32=1          = If compiling with MSVC for Win32 and
-//                           NJ_USE_LIBC=0, NanoJPEG will use its own
-//                           implementations of the required C library
-//                           functions (default if compiling with MSVC and
-//                           NJ_USE_LIBC=0).
 // NJ_CHROMA_FILTER=1      = Use the bicubic chroma upsampling filter
 //                           (default).
 // NJ_CHROMA_FILTER=0      = Use simple pixel repetition for chroma upsampling
@@ -176,14 +170,6 @@ void njDone(void);
 #define NJ_USE_LIBC 1
 #endif
 
-#ifndef NJ_USE_WIN32
-#ifdef _MSC_VER
-#define NJ_USE_WIN32 (!NJ_USE_LIBC)
-#else
-#define NJ_USE_WIN32 0
-#endif
-#endif
-
 #ifndef NJ_CHROMA_FILTER
 #define NJ_CHROMA_FILTER 1
 #endif
@@ -249,13 +235,8 @@ int main(int argc, char *argv[]) {
 
 #ifndef _NJ_INCLUDE_HEADER_ONLY
 
-#ifdef _MSC_VER
-#define NJ_INLINE static __inline
-#define NJ_FORCE_INLINE static __forceinline
-#else
 #define NJ_INLINE static inline
 #define NJ_FORCE_INLINE static inline
-#endif
 
 #if NJ_USE_LIBC
 #include <stdlib.h>
@@ -264,26 +245,6 @@ int main(int argc, char *argv[]) {
 #define njFreeMem free
 #define njFillMem memset
 #define njCopyMem memcpy
-#elif NJ_USE_WIN32
-#include <windows.h>
-#define njAllocMem(size) ((void *)LocalAlloc(LMEM_FIXED, (SIZE_T)(size)))
-#define njFreeMem(block) ((void)LocalFree((HLOCAL)block))
-NJ_INLINE void njFillMem(void *block, unsigned char value, int count) {
-	__asm {
-        mov edi, block
-        mov al, value
-        mov ecx, count
-        rep stosb
-	}
-}
-NJ_INLINE void njCopyMem(void *dest, const void *src, int count) {
-	__asm {
-        mov edi, dest
-        mov esi, src
-        mov ecx, count
-        rep movsb
-	}
-}
 #else
 extern void *njAllocMem(int size);
 extern void njFreeMem(void *block);

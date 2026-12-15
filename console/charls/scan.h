@@ -15,10 +15,6 @@
 // This file contains the code for handling a "scan". Usually an image is encoded as a single scan.
 
 
-#ifdef _MSC_VER
-#pragma warning (disable: 4127) // conditional expression is constant (caused by some template methods that are not fully specialized) [VS2017]
-#endif
-
 
 extern CTable decodingTables[16];
 extern std::vector<signed char> rgquant8Ll;
