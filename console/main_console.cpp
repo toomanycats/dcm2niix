@@ -55,11 +55,6 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 	printf("   -br : reproin project subfolder for '-f %%H' (e.g. '-br MyStudy'; '.' uses -o as the BIDS root)\n");
 	printf("  -c : comment stored in NIfTI aux_file (up to 24 characters e.g. '-c VIP', empty to anonymize e.g. 0020,4000 e.g. '-c \"\"')\n");
 	printf("  -d : directory search depth. Convert DICOMs in sub-folders of in_folder? (0..9, default %d)\n", opts.dirSearchDepth);
-#ifdef myEnableJNIFTI
-	printf("  -e : export as NRRD (y) or MGH (o) or JSON/JNIfTI (j) or BJNIfTI (b) instead of NIfTI (y/n/o/j/b, default n)\n");
-#else
-	printf("  -e : export as NRRD (y) or MGH (o) instead of NIfTI (y/n/o/j/b, default n)\n");
-#endif
 #ifdef mySegmentByAcq
 #define kQstr " %q=sequence number,"
 #else
@@ -338,25 +333,7 @@ int main(int argc, const char *argv[]) {
 				i++;
 				if ((argv[i][0] >= '0') && (argv[i][0] <= '9'))
 					opts.dirSearchDepth = abs((int)strtol(argv[i], NULL, 10));
-			} else if ((argv[i][1] == 'e') && ((i + 1) < argc)) {
-				i++;
-				if (invalidParam(i, argv))
-					return kEXIT_INVALID_PARAM;
-				if ((argv[i][0] == 'y') || (argv[i][0] == 'Y') || (argv[i][0] == '1'))
-					opts.saveFormat = kSaveFormatNRRD;
-				if ((argv[i][0] == 'o') || (argv[i][0] == 'O') || (argv[i][0] == '2'))
-					opts.saveFormat = kSaveFormatMGH;
-				if ((argv[i][0] == 'j') || (argv[i][0] == 'J') || (argv[i][0] == '3'))
-					opts.saveFormat = kSaveFormatJNII;
-				if ((argv[i][0] == 'b') || (argv[i][0] == 'B') || (argv[i][0] == '4'))
-					opts.saveFormat = kSaveFormatBNII;
-#ifndef myEnableJNIFTI
-				if ((opts.saveFormat == kSaveFormatJNII) || (opts.saveFormat == kSaveFormatBNII)) {
-					printf("Recompile for JNIfTI support.\n");
-					return EXIT_SUCCESS;
-				}
-#endif
-			} else if ((argv[i][1] == 'g') && ((i + 1) < argc)) {
+	} else if ((argv[i][1] == 'g') && ((i + 1) < argc)) {
 				i++;
 				if (invalidParam(i, argv))
 					return kEXIT_INVALID_PARAM;

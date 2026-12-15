@@ -79,11 +79,7 @@ if(NOT USE_TURBOJPEG)
     set(DCM2NIIX_SRCS ${DCM2NIIX_SRCS} ujpeg.cpp)
 endif()
 
-option(USE_JNIFTI "Build with JNIfTI support" ON)
-if(USE_JNIFTI)
-    add_definitions(-DmyEnableJNIFTI)
-    set(DCM2NIIX_SRCS ${DCM2NIIX_SRCS} cJSON.cpp base64.cpp)
-endif()
+set(DCM2NIIX_SRCS ${DCM2NIIX_SRCS} cJSON.cpp)
 
 if(USE_JPEGLS)
     add_definitions(-DmyEnableJPEGLS)
@@ -173,9 +169,7 @@ if(BATCH_VERSION)
         set(DCM2NIIBATCH_SRCS ${DCM2NIIBATCH_SRCS} ujpeg.cpp)
     endif()
 
-    if(USE_JNIFTI)
-        set(DCM2NIIBATCH_SRCS ${DCM2NIIBATCH_SRCS} cJSON.cpp base64.cpp)
-    endif()
+    set(DCM2NIIBATCH_SRCS ${DCM2NIIBATCH_SRCS} cJSON.cpp)
 
     if(USE_JPEGLS)
         add_executable(dcm2niibatch ${DCM2NIIBATCH_SRCS} ${CHARLS_SRCS})

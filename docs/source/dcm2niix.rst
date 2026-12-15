@@ -43,9 +43,6 @@ Options
 -d <0..9>       Directory search depth: convert DICOMs in sub-folders of the
                 input folder (default 5).
 
--e <y/n/o/j/b>  Export as NRRD ("y"), MGH ("o"), JSON/JNIfTI ("j") or BJNIfTI
-                ("b") instead of NIfTI (default n).
-
 -f <format>     Format string for the output filename(s). The following
                 specifiers are supported:
 

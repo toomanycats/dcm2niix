@@ -32,7 +32,6 @@ You can also append prefix(es) to each of these configurations, for example `JPE
 | --------------- | ------------------------ |
 | JPEGLS=1        | Statically add CharLS library |
 | ZLIB=1          | Dynamically link to system zlib instead of static miniz |
-| JNIfTI=0        | compile without [jnifti](https://github.com/NeuroJSON/jnifti) support |
 ##### CMAKE INSTALLATION
 
 `cmake` can automatically aid complex builds. The [home page](https://github.com/rordenlab/dcm2niix) describes typical cmake options.

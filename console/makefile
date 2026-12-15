@@ -31,11 +31,7 @@ ifeq "$(JPEGLS)" "1"
 	JFLAGS=-std=c++14 -DmyEnableJPEGLS  charls/jpegls.cpp charls/jpegmarkersegment.cpp charls/interface.cpp  charls/jpegstreamwriter.cpp charls/jpegstreamreader.cpp
 endif
 
-#run "JNIfTI=0 make" to disable JNIFTI build
-JSFLAGS=
-ifneq "$(JNIfTI)" "0"
-	JSFLAGS=-DmyEnableJNIFTI base64.cpp cJSON.cpp
-endif
+JSFLAGS=cJSON.cpp
 
 #run "ZSTD=1 make" to enable Zstandard build
 ZSTDFLAGS=
