@@ -28,10 +28,9 @@ endif
 #run "JPEGLS=1 make" for JPEGLS build
 JFLAGS=
 ifeq "$(JPEGLS)" "1"
-	JFLAGS=-std=c++14 -DmyEnableJPEGLS  charls/jpegls.cpp charls/jpegmarkersegment.cpp charls/interface.cpp  charls/jpegstreamwriter.cpp charls/jpegstreamreader.cpp
+	JFLAGS=-std=c++17 -DmyEnableJPEGLS  charls/jpegls.cpp charls/jpegmarkersegment.cpp charls/interface.cpp  charls/jpegstreamwriter.cpp charls/jpegstreamreader.cpp
 endif
 
-JSFLAGS=cJSON.cpp
 
 #run "ZSTD=1 make" to enable Zstandard build
 ZSTDFLAGS=

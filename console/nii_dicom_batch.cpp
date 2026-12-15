@@ -23,7 +23,6 @@
 #include "nii_foreign.h"
 #include "nii_dicom.h"
 #include "nii_ortho.h"
-#include "cJSON.h"
 #include "cmrr_uuid.h"
 #ifdef myEnableZSTD
 #include <zstd.h>

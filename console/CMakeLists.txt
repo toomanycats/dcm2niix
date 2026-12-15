@@ -78,11 +78,9 @@ if(NOT USE_TURBOJPEG)
     set(DCM2NIIX_SRCS ${DCM2NIIX_SRCS} ujpeg.cpp)
 endif()
 
-set(DCM2NIIX_SRCS ${DCM2NIIX_SRCS} cJSON.cpp)
-
 if(USE_JPEGLS)
     add_definitions(-DmyEnableJPEGLS)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
 
     set(CHARLS_SRCS
         charls/jpegls.cpp
@@ -167,12 +165,10 @@ if(BATCH_VERSION)
         set(DCM2NIIBATCH_SRCS ${DCM2NIIBATCH_SRCS} ujpeg.cpp)
     endif()
 
-    set(DCM2NIIBATCH_SRCS ${DCM2NIIBATCH_SRCS} cJSON.cpp)
-
     if(USE_JPEGLS)
         add_executable(dcm2niibatch ${DCM2NIIBATCH_SRCS} ${CHARLS_SRCS})
     else()
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
         add_executable(dcm2niibatch ${DCM2NIIBATCH_SRCS})
     endif()
 
