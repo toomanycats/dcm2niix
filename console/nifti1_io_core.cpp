@@ -29,7 +29,6 @@
 
 #include "print.h"
 
-#if !defined(USING_R) && !defined(USING_MGH_NIFTI_IO)
 void nifti_swap_8bytes(size_t n, void *ar) // 4 bytes at a time
 {
 	size_t ii;
@@ -152,7 +151,6 @@ void swap_nifti_header(struct nifti_1_header *h) {
 
 	return;
 }
-#endif
 
 bool littleEndianPlatform() {
 	uint32_t value = 1;
@@ -287,7 +285,6 @@ mat44 nifti_dicom2mat(float orient[7], float patientPosition[4], float xyzMM[4])
 	return Q44;
 }
 
-#if !defined(USING_R) && !defined(USING_MGH_NIFTI_IO)
 float nifti_mat33_determ(mat33 R) /* determinant of 3x3 matrix */
 {
 	double r11, r12, r13, r21, r22, r23, r31, r32, r33;
@@ -314,7 +311,6 @@ mat33 nifti_mat33_mul(mat33 A, mat33 B) /* multiply 2 3x3 matrices */
 			C.m[i][j] = A.m[i][0] * B.m[0][j] + A.m[i][1] * B.m[1][j] + A.m[i][2] * B.m[2][j];
 	return C;
 }
-#endif
 
 mat44 nifti_mat44_mul(mat44 A, mat44 B) /* multiply 2 3x3 matrices */
 {
@@ -337,7 +333,6 @@ mat33 nifti_mat33_transpose(mat33 A) /* transpose 3x3 matrix */
 	return B;
 }
 
-#if !defined(USING_R) && !defined(USING_MGH_NIFTI_IO)
 mat33 nifti_mat33_inverse(mat33 R) /* inverse of 3x3 matrix */
 {
 	double r11, r12, r13, r21, r22, r23, r31, r32, r33, deti;
@@ -657,7 +652,6 @@ mat44 nifti_mat44_inverse(mat44 R) {
 	Q.m[3][3] = (deti == 0.0l) ? 0.0l : 1.0l; // failure flag if deti == 0
 	return Q;
 }
-#endif
 
 // Eigen decomposition for symmetric 3x3 matrices, port of public domain Java Matrix library JAMA.
 // Connelly Barnes http://barnesc.blogspot.com/2007/02/eigenvectors-of-3x3-symmetric-matrix.html

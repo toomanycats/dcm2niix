@@ -18,13 +18,9 @@
 #include "nifti1_io_core.h"
 #include "print.h"
 #include "tinydir.h"
-#ifndef USING_R
 #include "nifti1.h"
-#endif
 #include "nii_dicom_batch.h"
-#ifndef USING_R
 #include "nii_foreign.h"
-#endif
 #include "nii_dicom.h"
 #include "nii_ortho.h"
 #include "reproin.h"
@@ -56,29 +52,7 @@
 const char kPathSeparator = '/';
 const char kFileSep[2] = "/";
 
-#ifdef USING_R
-#include "ImageList.h"
-
-#undef isnan
-#define isnan ISNAN
-
-#undef isfinite
-#define isfinite R_FINITE
-#endif
-
 #define newTilt
-
-#ifdef USING_R
-
-#ifndef max
-#define max(a, b) (a > b ? a : b)
-#endif
-
-#ifndef min
-#define min(a, b) (a < b ? a : b)
-#endif
-
-#else
 
 #ifndef max
 #define max(a, b) \
@@ -92,83 +66,6 @@ const char kFileSep[2] = "/";
 	({ __typeof__ (a) _a = (a); \
 		__typeof__ (b) _b = (b); \
 	_a < _b ? _a : _b; })
-#endif
-
-#endif
-
-#ifdef USING_DCM2NIIXFSWRAPPER
-// create the struct to save nifti header, image data, TDICOMdata, & TDTI information.
-// no .nii, .bval, .bvec are created.
-MRIFSSTRUCT mrifsStruct;
-std::vector<MRIFSSTRUCT> mrifsStruct_vector;
-std::vector<std::vector<float>> autoscalefactor_vector; // autoscale factor for each slice
-
-// retrieve autoscalefactor_vector
-std::vector<std::vector<float>> *nii_getAutoScaleFactorVector() {
-	return &autoscalefactor_vector;
-}
-
-// retrieve the struct
-MRIFSSTRUCT *nii_getMrifsStruct() {
-	return &mrifsStruct;
-}
-
-// free the memory used for the image and dti.
-// dicomlst[] entries and the array itself are allocated with new[]
-// (see line ~11431, ~13154), so they must be released with delete[],
-// NOT free(). Fields are NULLed/zeroed after release so repeat calls
-// are safe.
-void nii_clrMrifsStruct() {
-	free(mrifsStruct.imgM);
-	mrifsStruct.imgM = NULL;
-	free(mrifsStruct.tdti);
-	mrifsStruct.tdti = NULL;
-	free(mrifsStruct.dicomfile); // audit 2026-06-06 M5: dicomfile leaked here previously
-	mrifsStruct.dicomfile = NULL;
-	if (mrifsStruct.dicomlst != NULL) {
-		for (int n = 0; n < mrifsStruct.nDcm; n++) {
-			delete[] mrifsStruct.dicomlst[n];
-			mrifsStruct.dicomlst[n] = NULL;
-		}
-		delete[] mrifsStruct.dicomlst;
-		mrifsStruct.dicomlst = NULL;
-	}
-	mrifsStruct.nDcm = 0;
-}
-
-// retrieve the struct
-std::vector<MRIFSSTRUCT> *nii_getMrifsStructVector() {
-	return &mrifsStruct_vector;
-}
-
-// free the memory used for the image and dti for every retained item in
-// the vector, then clear the vector. Three bugs in the previous version
-// (caught in the 2026-06-06 audit): inner loop variable `n` shadowed the
-// outer one (so vector indexing used a DICOM-file index), inner bound used
-// the global `mrifsStruct.nDcm` instead of the vector item's own `nDcm`,
-// and entries allocated with new[] were released via free() (UB in C++).
-void nii_clrMrifsStructVector() {
-	int nitem = mrifsStruct_vector.size();
-	for (int i = 0; i < nitem; i++) {
-		MRIFSSTRUCT &item = mrifsStruct_vector[i];
-		free(item.imgM);
-		item.imgM = NULL;
-		free(item.tdti);
-		item.tdti = NULL;
-		free(item.dicomfile); // audit 2026-06-06 M5: dicomfile leaked here previously
-		item.dicomfile = NULL;
-		if (item.dicomlst != NULL) {
-			for (int n = 0; n < item.nDcm; n++) {
-				delete[] item.dicomlst[n];
-				item.dicomlst[n] = NULL;
-			}
-			delete[] item.dicomlst;
-			item.dicomlst = NULL;
-		}
-		item.nDcm = 0;
-	}
-	mrifsStruct_vector.clear();
-}
 #endif
 
 bool isADCnotDTI(TDTI bvec) {				   // returns true if bval!=0 but all bvecs == 0 (Philips code for derived ADC image)
@@ -1857,17 +1754,7 @@ static int nii_SaveBIDSX(char pathoutname[], struct TDICOMdata d, struct TDCMopt
 	char txtname[2048] = {""};
 	strcpy(txtname, pathoutname);
 	strcat(txtname, ".json");
-#ifdef USING_R
-	FILE *fp = NULL;
-	if (opts.isImageInMemory) {
-		ImageList *images = (ImageList *)opts.imageList;
-		fp = images->jsonHandle();
-	}
-	if (fp == NULL)
-		fp = fopen(txtname, "w");
-#else
 	FILE *fp = fopen(txtname, "w");
-#endif
 	if (fp == NULL) {
 		printError("Unable to write BIDS sidecar %s\n", txtname);
 		return EXIT_FAILURE;
@@ -3624,11 +3511,7 @@ void swapEndian(struct nifti_1_header *hdr, unsigned char *im, bool isNative) {
 	//  must be told which is native to detect datatype and number of voxels
 	//  one could also auto-detect: hdr->sizeof_hdr==348
 	if (!isNative)
-#if defined(USING_MGH_NIFTI_IO) || defined(USING_R)
-		swap_nifti_header(hdr, 1);
-#else
 		swap_nifti_header(hdr);
-#endif
 	int nVox = 1;
 	for (int i = 1; i < 8; i++)
 		if (hdr->dim[i] > 1)
@@ -3636,11 +3519,7 @@ void swapEndian(struct nifti_1_header *hdr, unsigned char *im, bool isNative) {
 	int bitpix = hdr->bitpix;
 	int datatype = hdr->datatype;
 	if (isNative)
-#if defined(USING_MGH_NIFTI_IO) || defined(USING_R)
-		swap_nifti_header(hdr, 1);
-#else
 		swap_nifti_header(hdr);
-#endif
 	if (datatype == DT_RGBA32)
 		return;
 	// n.b. do not swap 8-bit, 24-bit RGB, and 32-bit RGBA
@@ -3690,8 +3569,6 @@ static void initTDTI4D(struct TDTI4D *dti4D) {
 	dti4D->repetitionTimeInversion = 0.0;
 }
 
-#ifndef USING_R
-
 void nii_SaveBIDS(char pathoutname[], struct TDICOMdata d, struct TDCMopts opts, struct nifti_1_header *h, const char *filename) {
 	struct TDTI4D *dti4D = (struct TDTI4D *)malloc(sizeof(struct TDTI4D));
 	if (dti4D == NULL)
@@ -3702,8 +3579,6 @@ void nii_SaveBIDS(char pathoutname[], struct TDICOMdata d, struct TDCMopts opts,
 		reproinAppendProvenance(pathoutname, d, opts);
 	free(dti4D);
 } // nii_SaveBIDSX()
-
-#endif
 
 unsigned char *removeADC(struct nifti_1_header *hdr, unsigned char *inImg, int numADC) {
 	// for speed we just clip the number of volumes, the realloc routine would be nice
@@ -3797,9 +3672,6 @@ int *nii_saveDTI(char pathoutname[], int nConvert, struct TDCMsort dcmSort[], st
 		printError("nii_saveDTI unable to save vectors.\n");
 		return NULL;
 	}
-#ifdef USING_R
-	ImageList *images = (ImageList *)opts.imageList;
-#endif
 	// https://github.com/rordenlab/dcm2niix/issues/352
 	float minBvalThreshold = 6.0;
 	if (dcmList[indx0].manufacturer == kMANUFACTURER_SIEMENS)
@@ -3824,25 +3696,10 @@ int *nii_saveDTI(char pathoutname[], int nConvert, struct TDCMsort dcmSort[], st
 	if (allB0) {
 		if (opts.isVerbose)
 			printMessage("Diffusion image without gradients: assuming %d volume B=0 series\n", numVol);
-#ifdef USING_R
-		// The image hasn't been created yet, so the attributes must be deferred
-		images->addDeferredAttribute("bValues", std::vector<double>(numVol, 0.0));
-		images->addDeferredAttribute("bVectors", std::vector<double>(numVol * 3, 0.0), numVol, 3);
-#else
 		char sep = '\t';
 		if (opts.isCreateBIDS)
 			sep = ' ';
 
-#ifdef USING_DCM2NIIXFSWRAPPER
-		mrifsStruct.numDti = numVol;
-		mrifsStruct.tdti = (TDTI *)malloc(numVol * sizeof(TDTI));
-		for (int i = 0; i < numVol; i++) {
-			mrifsStruct.tdti[i].V[0] = 0;
-			mrifsStruct.tdti[i].V[1] = 0;
-			mrifsStruct.tdti[i].V[2] = 0;
-			mrifsStruct.tdti[i].V[3] = 0;
-		}
-#else
 		// save bval
 		char txtname[2048] = {""};
 		strcpy(txtname, pathoutname);
@@ -3862,8 +3719,6 @@ int *nii_saveDTI(char pathoutname[], int nConvert, struct TDCMsort dcmSort[], st
 			fprintf(fp, "\n");
 		}
 		fclose(fp);
-#endif // USING_DCM2NIIXFSWRAPPER
-#endif
 	}
 	if (numDti < 1)
 		return NULL;
@@ -4114,86 +3969,12 @@ int *nii_saveDTI(char pathoutname[], int nConvert, struct TDCMsort dcmSort[], st
 		} // for each direction
 	} // if not a mosaic
 
-#ifdef USING_DCM2NIIXFSWRAPPER
-	  //  make adjustments for MGH bvecs output
-	for (int i = 0; i < (numDti); i++) {
-		if (sliceDir < 0) {
-			// at this point, bvecs output is calculated as not isFlipY, assuming isFlipZ, determinant is positive.
-			// So, bvecs first column is reversed for FSL.
-			// MGH conversion: not isFlipY, slice direction not flipped, determinant is negative,
-			// 1. we need to reverse bvecs column 1 back,
-			// 2. also need to reverse bvecs column 3
-
-			float tmp = vx[i].V[1];
-			vx[i].V[1] = -vx[i].V[1];
-			if (getenv("DCM2NIIXFSWRAPPER_DEBUG") != NULL && strcmp(getenv("DCM2NIIXFSWRAPPER_DEBUG"), "yes") == 0) {
-				if (i < 6)
-					printf("nii_saveDTI() (BVECS_DEBUG) (mgh adj. sliceDir < 0) flip bvecs sign column 1: %f => %f\n", tmp, vx[i].V[1]);
-			}
-
-			if (fabs(vx[i].V[3]) > FLT_EPSILON) {
-				tmp = vx[i].V[3];
-				vx[i].V[3] = -vx[i].V[3];
-				if (getenv("DCM2NIIXFSWRAPPER_DEBUG") != NULL && strcmp(getenv("DCM2NIIXFSWRAPPER_DEBUG"), "yes") == 0) {
-					if (i < 6)
-						printf("nii_saveDTI() (BVECS_DEBUG) (mgh adj. sliceDir < 0) flip bvecs sign column 3: %f => %f\n", tmp, vx[i].V[3]);
-				}
-			}
-		} else if (abs(sliceDir) == kSliceOrientMosaicNegativeDeterminant) {
-			// swap signs for every column
-			for (int j = 1; j < 4; j++) {
-				if (fabs(vx[i].V[j]) > FLT_EPSILON) {
-					float tmp = vx[i].V[j];
-					vx[i].V[j] = -vx[i].V[j];
-					if (getenv("DCM2NIIXFSWRAPPER_DEBUG") != NULL && strcmp(getenv("DCM2NIIXFSWRAPPER_DEBUG"), "yes") == 0) {
-						if (i < 6)
-							printf("nii_saveDTI() (BVECS_DEBUG) (mgh adj. abs(sliceDir) == kSliceOrientMosaicNegativeDeterminant) flip bvecs sign column j: %f => %f\n", tmp, vx[i].V[j]);
-					}
-				}
-			}
-		} else // sliceDir >= 0 && abs(sliceDir) != kSliceOrientMosaicNegativeDeterminant
-		{
-			// MGH conversion: not flip Y, image determinant is positive, bvecs first column is reversed for FSL.
-			// So, we need to flip bvecs first column.
-			if (fabs(vx[i].V[1]) > FLT_EPSILON) {
-				float tmp = vx[i].V[1];
-				vx[i].V[1] = -vx[i].V[1];
-				if (getenv("DCM2NIIXFSWRAPPER_DEBUG") != NULL && strcmp(getenv("DCM2NIIXFSWRAPPER_DEBUG"), "yes") == 0) {
-					if (i < 6)
-						printf("nii_saveDTI() (BVECS_DEBUG) (mgh adj. abs(sliceDir) != kSliceOrientMosaicNegativeDeterminant) flip bvecs sign column 1: %f => %f\n", tmp, vx[i].V[1]);
-				}
-			}
-		}
-	} // for each direction
-
-	mrifsStruct.numDti = numDti;
-	mrifsStruct.tdti = (TDTI *)malloc(numDti * sizeof(TDTI));
-	for (int i = 0; i < numDti; i++) {
-		mrifsStruct.tdti[i].V[0] = vx[i].V[0];
-		mrifsStruct.tdti[i].V[1] = vx[i].V[1];
-		mrifsStruct.tdti[i].V[2] = vx[i].V[2];
-		mrifsStruct.tdti[i].V[3] = vx[i].V[3];
-	}
-#endif
-
 	if (opts.isVerbose) {
 		for (int i = 0; i < (numDti); i++) {
 			printMessage("%d\tB=\t%g\tVec=\t%g\t%g\t%g\n", i, vx[i].V[0], vx[i].V[1], vx[i].V[2], vx[i].V[3]);
 		} // for each direction
 	}
 	// printMessage("%f\t%f\t%f",dcmList[indx0].CSA.dtiV[1][1],dcmList[indx0].CSA.dtiV[1][2],dcmList[indx0].CSA.dtiV[1][3]);
-#ifdef USING_R
-	std::vector<double> bValues(numDti);
-	std::vector<double> bVectors(numDti * 3);
-	for (int i = 0; i < numDti; i++) {
-		bValues[i] = vx[i].V[0];
-		for (int j = 0; j < 3; j++)
-			bVectors[i + j * numDti] = vx[i].V[j + 1];
-	}
-	// The image hasn't been created yet, so the attributes must be deferred
-	images->addDeferredAttribute("bValues", bValues);
-	images->addDeferredAttribute("bVectors", bVectors, numDti, 3);
-#else
 	if (opts.saveFormat != kSaveFormatNIfTI) {
 		if (numDti < kMaxDTI4D) {
 			dcmList[indx0].CSA.numDti = numDti;
@@ -4205,7 +3986,6 @@ int *nii_saveDTI(char pathoutname[], int nConvert, struct TDCMsort dcmSort[], st
 		return volOrderIndex;
 	}
 
-#ifndef USING_DCM2NIIXFSWRAPPER
 	char txtname[2048] = {""};
 	strcpy(txtname, pathoutname);
 	strcat(txtname, ".bval");
@@ -4224,13 +4004,11 @@ int *nii_saveDTI(char pathoutname[], int nConvert, struct TDCMsort dcmSort[], st
 	}
 	fprintf(fp, "%g\n", vx[numDti - 1].V[0]);
 	fclose(fp);
-#endif
 	if (isIsotropic) { // issue 405: ISOTROPIC images have bval but not bvec
 		free(vx);
 		return volOrderIndex;
 	}
 
-#ifndef USING_DCM2NIIXFSWRAPPER
 	strcpy(txtname, pathoutname);
 	if (dcmList[indx0].isVectorFromBMatrix)
 		strcat(txtname, ".mvec");
@@ -4253,8 +4031,6 @@ int *nii_saveDTI(char pathoutname[], int nConvert, struct TDCMsort dcmSort[], st
 		fprintf(fp, "%g\n", vx[numDti - 1].V[v]);
 	}
 	fclose(fp);
-#endif
-#endif
 
 	free(vx);
 	return volOrderIndex;
@@ -5338,9 +5114,6 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 		// strcat (outname,newstr);
 		strcat(outname, "_c");
 		strcat(outname, dcm.coilName);
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s_c%s", mrifsStruct.namePostFixes, dcm.coilName);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.numberOfTR > 1) && (dcm.TR > 0)) {
 		snprintf(newstr, PATH_MAX, "_r%g", dcm.TR);
@@ -5358,24 +5131,15 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 			snprintf(newstr, PATH_MAX, "_e%d", dcm.echoNum);
 		strcat(outname, newstr);
 		isEchoReported = true;
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s%s", mrifsStruct.namePostFixes, newstr);
-#endif
 	}
 	if ((isAddNamePostFixes) && (!isSeriesReported) && (!isEchoReported) && (dcm.echoNum > 1)) { // last resort: user provided no method to disambiguate echo number in filename
 		snprintf(newstr, PATH_MAX, "_e%d", dcm.echoNum);
 		strcat(outname, newstr);
 		isEchoReported = true;
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s%s", mrifsStruct.namePostFixes, newstr);
-#endif
 	}
 	if ((dcm.isNonParallelSlices) && (!isImageNumReported)) {
 		snprintf(newstr, PATH_MAX, "_i%05d", dcm.imageNum);
 		strcat(outname, newstr);
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s%s", mrifsStruct.namePostFixes, newstr);
-#endif
 	}
 	/*if (dcm.maxGradDynVol > 0) { //Philips segmented
 	snprintf(newstr, PATH_MAX, "_v%04d", dcm.gradDynVol+1); //+1 as indexed from zero
@@ -5383,57 +5147,32 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 	}*/
 	if ((isAddNamePostFixes) && (dcm.isNoRF)) {
 		strcat(outname, "_noRF"); // RF-off (noise) volumes split from their imaging series
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s_noRF", mrifsStruct.namePostFixes);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.isHasImaginary)) {
 		strcat(outname, "_imaginary"); // has phase map
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s_imaginary", mrifsStruct.namePostFixes);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.isHasReal) && (dcm.isRealIsPhaseMapHz)) {
 		strcat(outname, "_fieldmaphz"); // has field map
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s_fieldmaphz", mrifsStruct.namePostFixes);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.isHasReal) && (!dcm.isRealIsPhaseMapHz)) {
 		strcat(outname, "_real"); // has phase map
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s_real", mrifsStruct.namePostFixes);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.isHasPhase)) {
 		strcat(outname, "_ph"); // has phase map
 		if (dcm.isHasMagnitude)
 			strcat(outname, "Mag"); // Philips enhanced with BOTH phase and Magnitude in single file
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s_ph", mrifsStruct.namePostFixes);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.dixonType != kDIXON_NONE)) {
 		const char *dixonPostFix[] = {"", "_water", "_fat", "_inphase", "_outphase"}; // kDIXON_* order
 		strcat(outname, dixonPostFix[dcm.dixonType]);
-#ifdef USING_DCM2NIIXFSWRAPPER
-		strcat(mrifsStruct.namePostFixes, dixonPostFix[dcm.dixonType]);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.pmLabel[0])) { // issue 1041
 		strcat(outname, "_");
 		strcat(outname, dcm.pmLabel);
-#ifdef USING_DCM2NIIXFSWRAPPER
-		strcat(mrifsStruct.namePostFixes, "_");
-		strcat(mrifsStruct.namePostFixes, dcm.pmLabel);
-#endif
 	}
 	if ((isAddNamePostFixes) && (dcm.aslFlags == kASL_FLAG_NONE) && (dcm.triggerDelayTime >= 1) && (dcm.manufacturer != kMANUFACTURER_GE)) { // issue 336 GE uses this for slice timing
 		snprintf(newstr, PATH_MAX, "_t%d", (int)roundf(dcm.triggerDelayTime));
 		strcat(outname, newstr);
-#ifdef USING_DCM2NIIXFSWRAPPER
-		sprintf(mrifsStruct.namePostFixes, "%s%s", mrifsStruct.namePostFixes, newstr);
-#endif
 	}
 	// could add (isAddNamePostFixes) to these next two, but consequences could be catastrophic
 	if (dcm.isRawDataStorage) // avoid name clash for Philips XX_ files
@@ -5729,8 +5468,6 @@ int writeNiiGz(char *baseName, struct nifti_1_header hdr, unsigned char *src_buf
 	return EXIT_SUCCESS;
 } // writeNiiGz()
 #endif
-
-#ifndef USING_R
 
 int pigz_File(char *fname, struct TDCMopts opts, size_t imgsz) {
 	// given "/dir/file.nii" creates "/dir/file.nii.gz"
@@ -7057,8 +6794,6 @@ int nii_saveForeign(char *niiFilename, struct nifti_1_header hdr, unsigned char 
 	return nii_saveNRRD(niiFilename, hdr, im, opts, d, dti4D, numDTI);
 } // nii_saveForeign()
 
-#endif
-
 void removeSclSlopeInter(struct nifti_1_header *hdr, unsigned char *img) {
 	// NRRD does not have scl_slope scl_inter. Adjust data if possible
 	//  https://discourse.slicer.org/t/preserve-image-rescale-and-slope-when-saving-in-nrrd-file/13357
@@ -7116,28 +6851,6 @@ void removeSclSlopeInter(struct nifti_1_header *hdr, unsigned char *img) {
 }
 
 int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im, struct TDCMopts opts, struct TDICOMdata d, const char *hdrExt = NULL) {
-#ifdef USING_R
-	ImageList *images = (ImageList *)opts.imageList;
-	if (opts.isImageInMemory) {
-		hdr.vox_offset = 352;
-		// Extract the basename from the full file path
-		char *start = niiFilename + strlen(niiFilename);
-		while (start >= niiFilename && *start != '/' && *start != kPathSeparator)
-			start--;
-		std::string name(++start);
-		nifti_image *image = nifti_convert_nhdr2nim(hdr, niiFilename);
-		if (image == NULL)
-			return EXIT_FAILURE;
-		image->data = (void *)im;
-		images->append(image, name);
-		// A copy of "image" has been made, so free all aspects of it except the data (which is owned by the caller)
-		free(image->fname);
-		free(image->iname);
-		nifti_free_extensions(image);
-		free(image);
-		return EXIT_SUCCESS;
-	}
-#else
 	if (opts.isOnlyBIDS)
 		return EXIT_SUCCESS;
 	if (opts.saveFormat != kSaveFormatNIfTI) {
@@ -7146,7 +6859,6 @@ int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im,
 		free(dti4D);
 		return ret;
 	}
-#endif
 	hdr.vox_offset = 352;
 	size_t imgsz = nii_ImgBytes(hdr);
 	if (imgsz < 1) {
@@ -7313,9 +7025,6 @@ int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im,
 			swapEndian(&hdr, im, false); // unbyte-swap endian (e.g. big->little)
 		if (gzret != EXIT_SUCCESS)
 			return EXIT_FAILURE;
-#ifdef USING_R
-		images->appendPath(std::string(niiFilename) + ".nii.gz");
-#endif
 		return EXIT_SUCCESS;
 	}
 #endif
@@ -7370,7 +7079,6 @@ int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im,
 		return EXIT_SUCCESS;
 	}
 
-#ifndef USING_DCM2NIIXFSWRAPPER
 	FILE *fp = fopen(fname, "wb");
 	if (!fp) {
 		free(extAlloc);
@@ -7394,13 +7102,6 @@ int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im,
 		remove(fname); // do not leave a truncated .nii that looks valid
 		return EXIT_FAILURE;
 	}
-#endif
-	free(extAlloc); // NULL-safe: already freed above unless the raw block was compiled out (FS wrapper)
-	extAlloc = NULL;
-
-#ifdef USING_R
-	images->appendPath(fname);
-#else
 	if ((opts.isGz) && (strlen(opts.pigzname) > 0)) {
 #ifndef myDisableGzSizeLimits
 		if ((imgsz + hdr.vox_offset) > kMaxPigz) {
@@ -7410,7 +7111,6 @@ int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im,
 #endif
 		return pigz_File(fname, opts, imgsz);
 	}
-#endif
 	return EXIT_SUCCESS;
 } // nii_saveNII()
 
@@ -11501,19 +11201,6 @@ static int seriesListJSONAppend(int nConvert, struct TDCMsort dcmSort[], struct 
 int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmList[], struct TSearchList *nameList, struct TDCMopts opts, struct TDTI4D *dti4D, int segVol) {
 	if (opts.numSeries == kSeriesListJSON)
 		return seriesListJSONAppend(nConvert, dcmSort, dcmList, nameList, opts, segVol);
-#if 0
-#ifdef USING_DCM2NIIXFSWRAPPER
-	double seriesNum = (double) dcmList[dcmSort[0].indx].seriesUidCrc;
-	int segVolEcho = segVol;
-	if ((dcmList[dcmSort[0].indx].echoNum > 1) && (segVolEcho <= 0))
-		segVolEcho = dcmList[dcmSort[0].indx].echoNum + 1;
-	if (segVolEcho > 0)
-		seriesNum = seriesNum + ((double)segVolEcho - 1.0) / 10.0;
-
-	if (!isSameDouble(opts.seriesNumber[0], seriesNum))
-		return EXIT_SUCCESS;
-#endif
-#endif
 
 	// Siemens PMU short-circuit. The DICOM is a Raw Data Storage SOP
 	// carrying a physio payload at (7FE1,1010) — either a gzip-XML XA-line
@@ -11652,22 +11339,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 	bool saveAs3D = false;
 #endif
 
-#ifdef USING_DCM2NIIXFSWRAPPER
-	std::vector<float> ascalefactors;
-	mrifsStruct.tdicomData = dcmList[indx]; // first in sorted list dcmSort
-	// dcmList[indx] owns its heap-allocated deID_CS[] (freed in
-	// nii_loadDirCore's cleanup). The shallow copy here would otherwise
-	// expose a dangling pointer once dcmList is freed. Issue #877.
-	mrifsStruct.tdicomData.deID_CS = NULL;
-	mrifsStruct.tdicomData.deID_CS_n = 0;
-	// isMrsRef is a plain bool that saveDcm2NiiMRS may flip true on the
-	// standalone water-reference path. Reset on shallow-copy retention so
-	// future MRS-aware dump-mode work doesn't inherit stale state (audit
-	// 2026-06-07 H2 follow-up; defensive — current dump-mode short-circuits
-	// before MRS dispatch).
-	mrifsStruct.tdicomData.isMrsRef = false;
-#endif
-
 	struct nifti_1_header hdr0 = {0};
 
 	if ((iVaries) && (dcmList[indx].manufacturer != kMANUFACTURER_PHILIPS) && (!opts.isPhilipsFloatNotDisplayScaling)) {
@@ -11693,9 +11364,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 	memcpy(&imgM[0], &img[0], imgsz);
 	free(img);
 
-#ifdef USING_DCM2NIIXFSWRAPPER
-	printMessage("load Image %s\n", nameList->str[indx]);
-#endif
 	// printMessage(" %d %d %d %d %lu\n", hdr0.dim[1], hdr0.dim[2], hdr0.dim[3], hdr0.dim[4], (unsigned long)[imgM length]);
 	bool isHasOverlay = dcmList[indx0].isHasOverlay;
 	bool isDerived = dcmList[indx0].isDerived;
@@ -12087,24 +11755,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 				}
 				memcpy(&imgM[(uint64_t)i * imgsz], &img[0], imgsz);
 				free(img);
-
-#ifdef USING_DCM2NIIXFSWRAPPER
-				/* At the MGH Martinos scanners, AutoScale functor scales data before saving them to DICOM.
-				 * The scale factor is saved in DICOM tag (0020, 4000). Dcm2niix retrieves (0020, 4000) as image comments,
-				 * and saves it in nifti header field aux_file. The string format is `Scale Factor: %f`.
-				 *
-				 * Save the scale factors for each slice.
-				 * Freesurfer mri_convert uses the scale factors to undo the scaling applied by AutoScale functor.
-				 */
-				const char *AutoScale_Key = "Scale Factor:";
-				float ascale_factor = 1.0;
-				if (strncmp(hdrI.aux_file, AutoScale_Key, strlen(AutoScale_Key)) == 0) {
-					ascale_factor = (float)strtod(&(hdrI.aux_file[strlen(AutoScale_Key) + 1]), NULL);
-					ascalefactors.push_back(ascale_factor);
-				}
-				if (opts.isVerbose)
-					printMessage("(verbose) load Image #%d %s (autoscale factor: %f)\n", i, nameList->str[indx], ascale_factor);
-#endif
 			}
 		} // skip if we are only creating BIDS
 		if (hdr0.dim[4] > 1) // for 4d datasets, last volume should be acquired before first
@@ -12139,7 +11789,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 		return EXIT_FAILURE;
 	}
 
-#ifndef USING_DCM2NIIXFSWRAPPER
 	// skip converting if user has specified one or more series, but has not specified this one
 	if (opts.numSeries > 0) { // issue453: moved to before saveBIDS
 		int i = 0;
@@ -12156,12 +11805,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 		if (i == opts.numSeries)
 			return EXIT_SUCCESS;
 	}
-#else
-	// opts.numSeries equals to 1
-	double seriesNum = (double)dcmList[dcmSort[0].indx].seriesUidCrc;
-	if (!isSameDouble(opts.seriesNumber[0], seriesNum))
-		return EXIT_SUCCESS;
-#endif
 
 	// issue 1024: Siemens 3D EPI (WIP "vx_ep3d") reports the per-shot TR in
 	// (0018,0080), but BIDS RepetitionTime must be the volume-to-volume time.
@@ -12214,15 +11857,11 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 		if (isBIDSSidecar && (bidsStatus == EXIT_SUCCESS))
 			reproinAppendProvenance(bidsPathoutname, dcmList[dcmSort[0].indx], opts);
 		// note we waste time loading every image, however this ensures hdr0 matches actual output
-#ifndef USING_DCM2NIIXFSWRAPPER
 		free(imgM);
-#endif
 		return bidsStatus;
 	}
 	if (bidsStatus != EXIT_SUCCESS) {
-#ifndef USING_DCM2NIIXFSWRAPPER
 		free(imgM);
-#endif
 		return EXIT_FAILURE;
 	}
 	if ((segVol >= 0) && (hdr0.dim[4] > 1)) {
@@ -12277,13 +11916,9 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 	struct nifti_1_header hdrrx = hdr0;
 	bool isFlipZ = false;
 	if (sliceDir < 0) {
-#ifdef USING_DCM2NIIXFSWRAPPER // freesurfer fix dcm/261000-10-6?.dcm
-		printMessage("***USING_DCM2NIIXFSWRAPPER***: skip nii_flipZ() when sliceDir < 0 (%s:%s:%d)\n", __FILE__, __func__, __LINE__);
-#else
 		isFlipZ = true;
 		imgM = nii_flipZ(imgM, &hdr0);
 		sliceDir = abs(sliceDir); // change this, we have flipped the image so GE DTI bvecs no longer need to be flipped!
-#endif
 	}
 	nii_saveText(pathoutname, dcmList[dcmSort[0].indx], opts, &hdr0, nameList->str[indx]);
 	int numADC = 0;
@@ -12301,23 +11936,15 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 		nii_check16bitUnsigned(imgM, &hdr0, opts.isVerbose); // save UINT16 as INT16 if we can do this losslessly
 	if ((dcmList[dcmSort[0].indx].isXA10A) && (nConvert > 1) && (nConvert == (hdr0.dim[3] * hdr0.dim[4])))
 		printWarning("Siemens XA exported as classic not enhanced DICOM (issue 236)\n");
-#ifndef USING_DCM2NIIXFSWRAPPER
 	printMessage("Convert %d DICOM as %s (%dx%dx%dx%d)\n", nConvert, pathoutname, hdr0.dim[1], hdr0.dim[2], hdr0.dim[3], hdr0.dim[4]);
-#else
-	printMessage("Convert %d DICOM (%dx%dx%dx%d)\n", nConvert, hdr0.dim[1], hdr0.dim[2], hdr0.dim[3], hdr0.dim[4]);
-#endif
-#ifndef USING_R
 	fflush(stdout); // show immediately if run from MRIcroGL GUI
-#endif
 		//~ if (!dcmList[dcmSort[0].indx].isSlicesSpatiallySequentialPhilips)
 	//~ 	nii_reorderSlices(imgM, &hdr0, dti4D);
 	// hdr0.pixdim[3] = dxNoTilt;
 	if ((hdr0.dim[3] < 2) && (!isnan(dcmList[dcmSort[0].indx].patientPosition[0])))
 		printWarning("Check that 2D images are not mirrored.\n"); // isnan does not warn for non-spatial images (physio)
-#ifndef USING_R
 	else
 		fflush(stdout); // GUI buffers printf, display all results
-#endif
 	// 3D-EPI vs 3D SPACE/MPRAGE/ETC
 	bool isFlipY = false;
 	bool isSetOrtho = false;
@@ -12469,7 +12096,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 			printMessage("Saving as 32-bit float (bits allocated varies).\n");
 		else if (iVaries)
 			printMessage("Saving as 32-bit float (slope, intercept or bits allocated varies).\n");
-#ifndef USING_R
 		// divest does not support non-NIfTI formats, and requires only one
 		// image per series, so skip this to avoid double-saving
 		if (opts.saveFormat != kSaveFormatNIfTI)
@@ -12478,7 +12104,6 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 			returnCode = nii_saveNII3D(pathoutname, hdr0, imgM, opts, dcmList[dcmSort[0].indx]);
 		else
 			returnCode = nii_saveNII(pathoutname, hdr0, imgM, opts, dcmList[dcmSort[0].indx]);
-#endif
 	}
 #endif
 	if (dcmList[indx0].gantryTilt != 0.0) {
@@ -12502,30 +12127,7 @@ int saveDcm2NiiCore(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata d
 	// 3D-EPI vs 3D SPACE/MPRAGE/ETC
 	if ((opts.isRotate3DAcq) && (opts.isCrop) && (dcmList[indx0].is3DAcq) && (!dcmList[indx0].isEPI) && (hdr0.dim[3] > 1) && (hdr0.dim[0] < 4)) // for T1 scan: && (dcmList[indx0].TE < 25)
 		returnCode = nii_saveCrop(pathoutname, hdr0, imgM, opts, dcmList[dcmSort[0].indx]);														// n.b. must be run AFTER nii_setOrtho()!
-#ifdef USING_R
-	// Note that for R, only one image should be created per series
-	// Hence this extra test
-	if (returnCode != EXIT_SUCCESS)
-		returnCode = nii_saveNII(pathoutname, hdr0, imgM, opts, dcmList[dcmSort[0].indx]);
-#endif
-
-#ifdef USING_DCM2NIIXFSWRAPPER
-	hdr0.vox_offset = 352;
-
-	mrifsStruct.hdr0 = hdr0;
-	mrifsStruct.imgsz = nii_ImgBytes(hdr0);
-	mrifsStruct.imgM = imgM;
-
-	mrifsStruct_vector.push_back(mrifsStruct);
-	// audit 2026-06-06 M5: transfer dicomfile/dicomlst ownership to the
-	// vector entry; null the globals so nii_clrMrifsStruct() can't double-free.
-	mrifsStruct.dicomfile = NULL;
-	mrifsStruct.dicomlst = NULL;
-	mrifsStruct.nDcm = 0;
-	autoscalefactor_vector.push_back(ascalefactors);
-#else
 	free(imgM);
-#endif
 	if (isBIDSSidecar) {
 		if (returnCode == EXIT_SUCCESS)
 			reproinAppendProvenance(bidsPathoutname, dcmList[dcmSort[0].indx], opts);
@@ -12774,23 +12376,14 @@ static char *mrsHdrExtJson(struct TDICOMdata d, struct nifti_1_header hdr,
 // The MRS/MRSI writers bypass saveDcm2NiiCore, which is where the standard
 // "Convert N DICOM as ..." line is printed; without this a warning emitted by
 // the MRS path cannot be associated with the NIfTI that was written. Mirrors
-// saveDcm2NiiCore: suppresses the output path under the FS wrapper build, and
-// includes the 5th (dynamics) axis for multi-dynamic MRS — dim[4] is spectral
+// saveDcm2NiiCore, and includes the 5th (dynamics) axis for multi-dynamic MRS — dim[4] is spectral
 // points, so a dim[1..4]-only line would make multi-dynamic SVS look single.
 static void mrsReportConvert(int nConvert, const char *pathoutname, struct nifti_1_header hdr) {
 	bool has5 = (hdr.dim[0] >= 5) && (hdr.dim[5] > 1);
-#ifndef USING_DCM2NIIXFSWRAPPER
 	if (has5)
 		printMessage("Convert %d DICOM as %s (%dx%dx%dx%dx%d)\n", nConvert, pathoutname, hdr.dim[1], hdr.dim[2], hdr.dim[3], hdr.dim[4], hdr.dim[5]);
 	else
 		printMessage("Convert %d DICOM as %s (%dx%dx%dx%d)\n", nConvert, pathoutname, hdr.dim[1], hdr.dim[2], hdr.dim[3], hdr.dim[4]);
-#else
-	(void)pathoutname;
-	if (has5)
-		printMessage("Convert %d DICOM (%dx%dx%dx%dx%d)\n", nConvert, hdr.dim[1], hdr.dim[2], hdr.dim[3], hdr.dim[4], hdr.dim[5]);
-	else
-		printMessage("Convert %d DICOM (%dx%dx%dx%d)\n", nConvert, hdr.dim[1], hdr.dim[2], hdr.dim[3], hdr.dim[4]);
-#endif
 }
 
 // JSON sidecar pass for the MRS/MRSI writers. TDTI4D is several MB, so it is
@@ -13901,51 +13494,6 @@ int saveDcm2Nii(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmLi
 			return EXIT_SUCCESS;
 		return saveDcm2NiiMRS(nConvert, dcmSort, dcmList, nameList, opts);
 	}
-#ifdef USING_DCM2NIIXFSWRAPPER
-	memset(&mrifsStruct, 0, sizeof(mrifsStruct));
-
-	int indx0 = dcmSort[0].indx;
-
-	int len_dicomfile = strlen(nameList->str[indx0]);
-	mrifsStruct.dicomfile = (char *)malloc(len_dicomfile + 1);
-	memset(mrifsStruct.dicomfile, 0, len_dicomfile + 1);
-	memcpy(mrifsStruct.dicomfile, nameList->str[indx0], len_dicomfile);
-
-	if (opts.isDumpNotConvert) {
-		mrifsStruct.tdicomData = dcmList[indx0]; // first in sorted list dcmSort
-		// dcmList owns deID_CS[]; null the shallow copy. Issue #877.
-		mrifsStruct.tdicomData.deID_CS = NULL;
-		mrifsStruct.tdicomData.deID_CS_n = 0;
-		mrifsStruct.tdicomData.isMrsRef = false; // see retention notes at ~line 10567 (audit H2)
-		mrifsStruct.dicomlst = new char *[nConvert];
-		mrifsStruct.nDcm = nConvert;
-
-		// retrieve pulseSequenceDetails (tSequenceFileName)
-		struct TDICOMdata *d = &(mrifsStruct.tdicomData);
-		strcpy(mrifsStruct.pulseSequenceDetails, "");
-		if ((d->manufacturer == kMANUFACTURER_SIEMENS) && (d->CSA.SeriesHeader_offset > 0) && (d->CSA.SeriesHeader_length > 0)) {
-			float shimSetting[8];
-			char protocolName[kDICOMStrLarge], fmriExternalInfo[kDICOMStrLarge], coilID[kDICOMStrLarge], consistencyInfo[kDICOMStrLarge], coilElements[kDICOMStrLarge], pulseSequenceDetails[kDICOMStrLarge], wipMemBlock[kDICOMStrExtraLarge];
-			TCsaAscii csaAscii;
-			siemensCsaAscii(nameList->str[indx0], &csaAscii, d->CSA.SeriesHeader_offset, d->CSA.SeriesHeader_length, shimSetting, coilID, consistencyInfo, coilElements, pulseSequenceDetails, fmriExternalInfo, protocolName, wipMemBlock);
-			if (strlen(pulseSequenceDetails) >= kDICOMStr)
-				pulseSequenceDetails[kDICOMStr - 1] = 0;
-			strcpy(mrifsStruct.pulseSequenceDetails, pulseSequenceDetails);
-		}
-
-		dcmListDump(nConvert, dcmSort, dcmList, nameList, opts);
-
-		mrifsStruct_vector.push_back(mrifsStruct);
-		// audit 2026-06-06 M5: transfer dicomfile/dicomlst ownership to the
-		// vector entry; null the globals so nii_clrMrifsStruct() cannot
-		// double-free.
-		mrifsStruct.dicomfile = NULL;
-		mrifsStruct.dicomlst = NULL;
-		mrifsStruct.nDcm = 0;
-
-		return 0;
-	}
-#endif
 	// this wrapper does nothing if all the images share the same echo time and scale
 	//  however, it segments images when these properties vary
 	uint64_t indx = dcmSort[0].indx;
@@ -14002,12 +13550,8 @@ int saveDcm2Nii(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmLi
 	// issue867 TODO sizeof(TDTI4D) = 10mb, this could be reduced if elements reduced from kMaxDTI4D
 	TDTI4D *dti4Ds = (TDTI4D *)malloc(sizeof(TDTI4D));
 	if (dti4Ds == NULL) {
-#ifdef USING_R
-		Rf_error("Failed to allocate memory for dti4Ds");
-#else
 		perror("Failed to allocate memory for dti4Ds");
 		exit(EXIT_FAILURE);
-#endif
 	}
 	// Copy the content from the original dti4D into dti4Ds
 	*dti4Ds = *dti4D;
@@ -14296,20 +13840,6 @@ bool isSameSet(struct TDICOMdata d1, struct TDICOMdata d2, struct TDCMopts *opts
 		// if (((!(isSameFloat(d1.TE, d2.TE))) || (d1.echoNum != d2.echoNum)) && (!d1.isXRay)) {
 		//	*isMultiEcho = true;
 		//}
-#ifdef USING_DCM2NIIXFSWRAPPER
-		/* for mgh conversion set opts->isForceStackSameSeries = 1 by default, *isMultiEcho, *isNonParallelSlices, and *isCoilVaries remain unchanged.
-		 *
-		 * local variable isForceStackSeries is set to true if following condition met:
-		 *  if ((opts->isForceStackDCE) && (d1.isStackableSeries) && (d2.isStackableSeries) && (d1.seriesNum != d2.seriesNum)) {
-		 *    if (!warnings->forceStackSeries)
-		 *      printMessage("Volumes stacked despite varying series number (use '-m o' to turn off merging).\n");
-		 *    warnings->forceStackSeries = true;
-		 *    isForceStackSeries = true;
-		 *  }
-		 */
-
-		// printf("isForceStackSameSeries = true, seriesNum %ld, %ld, seriesInstanceUidCrc %d, %d\n", d1.seriesNum, d2.seriesNum, d1.seriesUidCrc, d2.seriesUidCrc);
-#endif
 		return true; // we will stack these images, even if they differ in the following attributes
 	}
 	if ((d1.isHasImaginary != d2.isHasImaginary) || (d1.isHasPhase != d2.isHasPhase) || (d1.isHasReal != d2.isHasReal)) {
@@ -14489,7 +14019,6 @@ int searchDirForDICOM(char *path, struct TSearchList *nameList, int maxDepth, in
 			}
 			nameList->numItems++;
 			// printMessage("dcm %lu %s \n",nameList->numItems, filename);
-#ifndef USING_R
 		} else {
 			if (fileBytes(filename) > 2048) {
 				int tmp = convert_foreign(filename, *opts);
@@ -14498,7 +14027,6 @@ int searchDirForDICOM(char *path, struct TSearchList *nameList, int maxDepth, in
 			}
 #ifdef MY_DEBUG
 			printMessage("Not a dicom:\t%s\n", filename);
-#endif
 #endif
 		}
 		tinydir_next(&dir);
@@ -14653,92 +14181,6 @@ int copyFile(char *src_path, char *dst_path, struct TDCMopts *opts) {
 	return EXIT_SUCCESS;
 }
 
-#ifdef USING_R
-
-// This implementation differs enough from the mainline one to be separated
-int searchDirRenameDICOM(char *path, int maxDepth, int depth, struct TDCMopts *opts) {
-	// The tinydir_open_sorted function reads the whole directory at once,
-	// which is necessary in this context since we may be creating new
-	// files in the same directory, which we don't want to further examine
-	tinydir_dir dir;
-	int count = 0;
-	if (tinydir_open_sorted(&dir, path) != 0)
-		return -1;
-	for (size_t i = 0; i < dir.n_files; i++) {
-		// If this directory entry is a subdirectory, search it recursively
-		tinydir_file &file = dir._files[i];
-		const std::string sourcePath = std::string(path) + kFileSep + file.name;
-		char *sourcePathPtr = const_cast<char *>(sourcePath.c_str());
-		if ((file.is_dir) && (depth < maxDepth) && (file.name[0] != '.')) {
-			const int subdirectoryCount = searchDirRenameDICOM(sourcePathPtr, maxDepth, depth + 1, opts);
-			if (subdirectoryCount < 0) {
-				tinydir_close(&dir);
-				return -1;
-			}
-			count += subdirectoryCount;
-		} else if (file.is_reg && strlen(file.name) > 0 && file.name[0] != '.' && strcicmp(file.name, "DICOMDIR") != 0 && isDICOMfile(sourcePathPtr)) {
-			TDICOMdata dcm = readDICOM(sourcePathPtr);
-			if (dcm.imageNum > 0) {
-				if ((opts->isIgnoreDerivedAnd2D) && ((dcm.isLocalizer) || (strcmp(dcm.sequenceName, "_tfl2d1") == 0) || (strcmp(dcm.sequenceName, "_fl3d1_ns") == 0) || (strcmp(dcm.sequenceName, "_fl2d1") == 0))) {
-					printMessage("Ignoring localizer %s\n", sourcePathPtr);
-					opts->ignoredPaths.push_back(sourcePath);
-				} else if ((opts->isIgnoreDerivedAnd2D && dcm.isDerived)) {
-					printMessage("Ignoring derived %s\n", sourcePathPtr);
-					opts->ignoredPaths.push_back(sourcePath);
-				} else {
-					// Create an initial file name
-					char outname[PATH_MAX] = {""};
-					if (dcm.echoNum > 1)
-						dcm.isMultiEcho = true;
-					nii_createFilename(dcm, outname, *opts);
-					// If the file name part of the target path has no extension, add ".dcm"
-					std::string targetPath(outname);
-					std::string targetStem, targetExtension;
-					const size_t periodLoc = targetPath.find_last_of('.');
-					if (periodLoc == targetPath.length() - 1) {
-						targetStem = targetPath.substr(0, targetPath.length() - 1);
-						targetExtension = ".dcm";
-					} else if (periodLoc == std::string::npos || periodLoc < targetPath.find_last_of("\\/")) {
-						targetStem = targetPath;
-						targetExtension = ".dcm";
-					} else {
-						targetStem = targetPath.substr(0, periodLoc);
-						targetExtension = targetPath.substr(periodLoc);
-					}
-					// Deduplicate the target path to avoid overwriting existing files
-					targetPath = targetStem + targetExtension;
-					GetRNGstate();
-					while (is_fileexists(targetPath.c_str())) {
-						std::ostringstream suffix;
-						unsigned suffixValue = static_cast<unsigned>(round(R::unif_rand() * (R_pow_di(2.0, 24) - 1.0)));
-						suffix << std::hex << std::setfill('0') << std::setw(6) << suffixValue;
-						targetPath = targetStem + "_" + suffix.str() + targetExtension;
-					}
-					PutRNGstate();
-					// Copy the file, unless the source and target paths are the same
-					if (targetPath.compare(sourcePath) == 0) {
-						if (opts->isVerbose > 1)
-							printMessage("Skipping %s, which would be copied onto itself\n", sourcePathPtr);
-					} else if (copyFile(sourcePathPtr, const_cast<char *>(targetPath.c_str()), opts) == EXIT_SUCCESS) {
-						opts->sourcePaths.push_back(sourcePath);
-						opts->targetPaths.push_back(targetPath);
-						count++;
-						if (opts->isVerbose > 0)
-							printMessage("Copying %s -> %s\n", sourcePathPtr, targetPath.c_str());
-					} else {
-						printWarning("Unable to copy to path %s\n", targetPath.c_str());
-					}
-				}
-				free_TDICOMdata_deID_CS(&dcm); // dcm goes out of scope; release its heap deID_CS[]
-			}
-		}
-	}
-	tinydir_close(&dir);
-	return count;
-}
-
-#else
-
 int searchDirRenameDICOM(char *path, int maxDepth, int depth, struct TDCMopts *opts) {
 	int retAll = 0;
 	tinydir_dir dir;
@@ -14805,8 +14247,6 @@ int searchDirRenameDICOM(char *path, int maxDepth, int depth, struct TDCMopts *o
 	return retAll;
 } // searchDirForDICOM()
 
-#endif // USING_R
-
 // Timing
 #define myTimer
 
@@ -14853,17 +14293,9 @@ int reportProgress(int progressPct, float frac) {
 #endif
 
 int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
-#ifdef USING_DCM2NIIXFSWRAPPER
-	memset(&mrifsStruct, 0, sizeof(mrifsStruct));
-#endif
-
 	struct TSearchList nameList;
 	int nConvertTotal = 0;
-#ifdef USING_R
-	nameList.maxItems = 24000; // larger requires more memory, smaller more passes
-#else						   // not R
 	nameList.maxItems = 96000; // larger requires more memory, smaller more passes
-#endif
 	// progress variables
 	const float kStage1Frac = 0.05; // e.g. finding files requires ~05pct
 	const float kStage2Frac = 0.45; // e.g. reading headers and converting 4D files requires ~45pct
@@ -15011,52 +14443,6 @@ int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
 		free(dti4D);
 		return EXIT_SUCCESS;
 	}
-#ifdef USING_R
-	if (opts->isScanOnly) {
-		TWarnings warnings = setWarnings();
-		// Create the first series from the first DICOM file
-		TDicomSeries firstSeries;
-		char firstSeriesName[2048] = "";
-		nii_createFilename(dcmList[0], firstSeriesName, *opts);
-		firstSeries.name = firstSeriesName;
-		firstSeries.representativeData = dcmList[0];
-		// dcmList[0] owns deID_CS[]; null the shallow copy in the retained R-side struct.
-		firstSeries.representativeData.deID_CS = NULL;
-		firstSeries.representativeData.deID_CS_n = 0;
-		firstSeries.representativeData.isMrsRef = false; // audit H2 follow-up; see ~line 10567
-		firstSeries.files.push_back(nameList.str[0]);
-		opts->series.push_back(firstSeries);
-		// Iterate over the remaining files
-		for (size_t i = 1; i < nDcm; i++) {
-			bool matched = false;
-			// If the file matches an existing series, add it to the corresponding file list
-			for (size_t j = 0; j < opts->series.size(); j++) {
-				bool isMultiEcho = false, isNonParallelSlices = false, isCoilVaries = false;
-				if (isSameSet(opts->series[j].representativeData, dcmList[i], opts, &warnings, &isMultiEcho, &isNonParallelSlices, &isCoilVaries)) {
-					opts->series[j].files.push_back(nameList.str[i]);
-					matched = true;
-					break;
-				}
-			}
-			// If not, create a new series object
-			if (!matched) {
-				TDicomSeries nextSeries;
-				char nextSeriesName[2048] = "";
-				nii_createFilename(dcmList[i], nextSeriesName, *opts);
-				nextSeries.name = nextSeriesName;
-				nextSeries.representativeData = dcmList[i];
-				// dcmList[i] owns deID_CS[]; null the shallow copy in the retained R-side struct.
-				nextSeries.representativeData.deID_CS = NULL;
-				nextSeries.representativeData.deID_CS_n = 0;
-				nextSeries.representativeData.isMrsRef = false; // audit H2 follow-up; see ~line 10567
-				nextSeries.files.push_back(nameList.str[i]);
-				opts->series.push_back(nextSeries);
-			}
-		}
-		// To avoid a spurious warning below
-		nConvertTotal = nDcm;
-	} else {
-#endif
 #ifdef myBubbleSort
 		// 3: stack DICOMs with the same Series
 		struct TWarnings warnings = setWarnings();
@@ -15126,14 +14512,6 @@ int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
 			continue;
 		if (!dcmList[ii].isValid)
 			continue;
-
-#ifdef USING_DCM2NIIXFSWRAPPER
-		if (opts->numSeries > 0) {
-			double seriesNum = (double)dcmList[ii].seriesUidCrc;
-			if (!isSameDouble(opts->seriesNumber[0], seriesNum))
-				continue; // we convert one series at a time, skip the ones that we are not interested in
-		}
-#endif
 
 		int nConvert = 0;
 		bool isMultiEcho = false;
@@ -15210,9 +14588,6 @@ int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
 	}
 	free(convertIdxs);
 	free(crcSort);
-#endif
-#ifdef USING_R
-	}
 #endif
 #ifdef myTimer
 	if (opts->isProgress > 1)
@@ -15297,11 +14672,7 @@ int nii_loadDir(struct TDCMopts *opts) {
 	if ((opts->isGz) && (strlen(opts->pigzname) < 1) && (opts->isVerbose > 0))
 		printMessage("Compression will be faster with 'pigz' installed\n");
 #endif
-#ifdef USING_R
-	// Full file paths are only used by R/divest when reorganising DICOM files
-	if (opts->isRenameNotConvert) {
-#endif
-		if (strlen(opts->outdir) < 1) {
+	if (strlen(opts->outdir) < 1) {
 			strcpy(opts->outdir, opts->indir);
 		} else
 			dropTrailingFileSep(opts->outdir);
@@ -15334,9 +14705,6 @@ int nii_loadDir(struct TDCMopts *opts) {
 #endif
 			}
 		}
-#ifdef USING_R
-	}
-#endif
 	getFileNameX(opts->indirParent, opts->indir, 512);
 	if (opts->numSeries == kSeriesListJSON) { // start an empty array; each series appends
 		char fn[2048];
@@ -15351,10 +14719,8 @@ int nii_loadDir(struct TDCMopts *opts) {
 			return kEXIT_OUTPUT_FOLDER_READ_ONLY;
 		}
 	}
-#ifndef USING_R
 	if (isFile && ((isExt(indir, ".v"))))
 		return convert_foreign(indir, *opts);
-#endif
 	if (isFile && ((isExt(indir, ".par")) || (isExt(indir, ".rec")))) {
 		char pname[512], rname[512];
 		strcpy(pname, indir);
@@ -15380,11 +14746,7 @@ int nii_loadDir(struct TDCMopts *opts) {
 		int nConvert = searchDirRenameDICOM(opts->indir, opts->dirSearchDepth, 0, opts);
 		if (nConvert < 0)
 			return kEXIT_RENAME_ERROR;
-#ifdef USING_R
-		printMessage("Renamed %d DICOMs\n", nConvert);
-#else
 		printMessage("Converted %d DICOMs\n", nConvert);
-#endif
 		if (opts->numRenameSkip > 0)
 			printMessage("%d duplicate(s) skipped (byte-identical to already-saved file)\n", opts->numRenameSkip);
 		if (opts->numRenameConflict > 0) // distinct inputs collided on one output name
@@ -15401,9 +14763,6 @@ int nii_loadDir(struct TDCMopts *opts) {
 	} else
 		return nii_loadDirCore(opts->indir, opts);
 } // nii_loadDir()
-
-#ifdef USING_R
-#else // not R
 
 int findpathof(char *pth, const char *exe) {
 	// Find executable by searching the PATH environment variable.
@@ -15454,9 +14813,7 @@ int findpathof(char *pth, const char *exe) {
 		strcpy(pth, "");
 	return found;
 }
-#endif
 
-#ifndef USING_R
 void readFindPigz(struct TDCMopts *opts, const char *argv[]) {
 	char str[PATH_MAX];
 	// possible pigz names
@@ -15508,14 +14865,11 @@ pigzFound: // Success
 	strcpy(opts->pigzname, str);
 // printMessage("Found pigz: %s\n", str);
 } // readFindPigz()
-#endif
 
 void setDefaultOpts(struct TDCMopts *opts, const char *argv[]) { // either "setDefaultOpts(opts,NULL)" or "setDefaultOpts(opts,argv)" where argv[0] is path to search
 	strcpy(opts->pigzname, "");
-#ifndef USING_R
 	if (argv != NULL)
 		readFindPigz(opts, argv);
-#endif
 #ifdef myEnableJasper
 	opts->compressFlag = kCompressJP2K; // JASPER for JPEG2000
 #else
@@ -15636,32 +14990,3 @@ void saveIniFile(struct TDCMopts opts) {
 	fprintf(fp, "filename=%s\n", opts.filename);
 	fclose(fp);
 } // saveIniFile()
-
-#ifdef USING_DCM2NIIXFSWRAPPER
-// this function outputs information in imageList.dat for dcmunpack
-// the following fields from struct TDICOMdata are printed:
-//   patientName  seriesNum  studyDate  studyTime  TE  TR  flipAngle  xyzMM[1]\xyzMM[2]  phaseEncodingRC  pixelBandwidth  dicom-file  imageType
-void dcmListDump(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmList[], struct TSearchList *nameList, struct TDCMopts opts) {
-	FILE *fp = stdout;
-	const char *imagelist = getenv("MGH_DCMUNPACK_IMAGELIST");
-	if (imagelist != NULL) {
-		fp = fopen(imagelist, "a");
-		if (!fp)
-			fp = stdout;
-	}
-	for (int i = 0; i < nConvert; i++) {
-		int indx = dcmSort[i].indx;
-		mrifsStruct.dicomlst[i] = new char[strlen(nameList->str[indx]) + 1];
-		memset(mrifsStruct.dicomlst[i], 0, strlen(nameList->str[indx]) + 1);
-		memcpy(mrifsStruct.dicomlst[i], nameList->str[indx], strlen(nameList->str[indx]));
-
-		// output imagelist as csv file
-		fprintf(fp, "%s,%ld,%s,%s,%f,%f,%f,%f\\%f,%c,%f,%s,%s\n",
-				dcmList[indx].patientName, dcmList[indx].seriesNum, dcmList[indx].studyDate, dcmList[indx].studyTime,
-				dcmList[indx].TE, dcmList[indx].TR, dcmList[indx].flipAngle, dcmList[indx].xyzMM[1], dcmList[indx].xyzMM[2],
-				dcmList[indx].phaseEncodingRC, dcmList[indx].pixelBandwidth, nameList->str[indx], dcmList[indx].imageType);
-	}
-	if (fp != stdout)
-		fclose(fp);
-}
-#endif

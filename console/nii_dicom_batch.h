@@ -4,60 +4,16 @@
 #ifndef MRIpro_nii_batch_h
 #define MRIpro_nii_batch_h
 
-#ifdef USING_DCM2NIIXFSWRAPPER
-#include "nifti1.h"
-#include "nii_dicom.h"
-#include <vector>
-
-struct MRIFSSTRUCT {
-	struct nifti_1_header hdr0;
-
-	size_t imgsz;
-	unsigned char *imgM;
-
-	char pulseSequenceDetails[kDICOMStr];
-	struct TDICOMdata tdicomData;
-	char namePostFixes[256];
-	char *dicomfile;
-
-	int nDcm;
-	char **dicomlst;
-
-	struct TDTI *tdti;
-	int numDti;
-};
-
-std::vector<std::vector<float>> *nii_getAutoScaleFactorVector();
-
-MRIFSSTRUCT *nii_getMrifsStruct();
-void nii_clrMrifsStruct();
-
-std::vector<MRIFSSTRUCT> *nii_getMrifsStructVector();
-void nii_clrMrifsStructVector();
-
-void dcmListDump(int nConvert, struct TDCMsort dcmSort[], struct TDICOMdata dcmList[], struct TSearchList *nameList, struct TDCMopts opts);
-#endif
-
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #define kSeriesListJSON (-2) // opts.numSeries: write <outdir>/dcm2niix_series.json, convert none
 
-#include <stdbool.h> //requires VS 2015 or later
+#include <stdbool.h>
 #include <string.h>
-#ifndef USING_R
 #include "nifti1.h"
-#endif
 #include "nii_dicom.h"
-
-#ifdef USING_R
-struct TDicomSeries {
-	std::string name;
-	TDICOMdata representativeData;
-	std::vector<std::string> files;
-};
-#endif
 
 #define kNAME_CONFLICT_SKIP 0		// 0 = write nothing for a file that exists with desired name
 #define kNAME_CONFLICT_OVERWRITE 1	// 1 = overwrite existing file with same name
@@ -96,16 +52,6 @@ struct TDCMopts {
 	char filename[kOptsStr], outdir[kOptsStr], indir[kOptsStr], pigzname[kOptsStr], optsname[kOptsStr], indirParent[kOptsStr], imageComments[24], bidsSubject[kOptsStr], bidsSession[kOptsStr], bidsRoot[kOptsStr];
 	double seriesNumber[MAX_NUM_SERIES]; // requires double must store -1 (report but do not convert) as well as seriesUidCrc (uint32)
 	long numSeries; // -1: report series, -2 (kSeriesListJSON): list series as JSON
-#ifdef USING_R
-	bool isScanOnly, isImageInMemory;
-	void *imageList;
-	std::vector<TDicomSeries> series;
-
-	// Used when sorting a directory
-	std::vector<std::string> sourcePaths;
-	std::vector<std::string> targetPaths;
-	std::vector<std::string> ignoredPaths;
-#endif
 };
 void saveIniFile(struct TDCMopts opts);
 void setDefaultOpts(struct TDCMopts *opts, const char *argv[]); // either "setDefaultOpts(opts,NULL)" or "setDefaultOpts(opts,argv)" where argv[0] is path to search

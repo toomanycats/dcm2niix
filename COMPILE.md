@@ -25,7 +25,6 @@ The make file supports different build configurations.
 | make jp2        | JP2000 support           |
 | make noroi      | Ignore [overlays](https://dicom.nema.org/dicom/2013/output/chtml/part03/sect_C.9.html#:~:text=A%20Region%20of%20Interest%20(ROI,the%20image%20of%20particular%20interest.)|
 | make sanitize   | [memory error detector.](https://clang.llvm.org/docs/AddressSanitizer.html) |
-| make wasm       | [WebAssembly](https://github.com/rordenlab/dcm2niix/tree/master/js)|.
 
 You can also append prefix(es) to each of these configurations, for example `JPEGLS=1 ZLIB=1 make jp2` will use the system zlib, CharLS and OpenJPEG:
 

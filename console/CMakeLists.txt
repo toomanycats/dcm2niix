@@ -64,13 +64,6 @@ option(USE_ZSTD "Build with Zstandard compression support" OFF)
 
 option(BATCH_VERSION "Build dcm2niibatch for multiple conversions" OFF)
 
-option(BUILD_DCM2NIIXFSLIB "Build libdcm2niixfs.a" OFF)
-
-if(USE_OPENJPEG OR USE_TURBOJPEG OR USE_JASPER)
-    message("-- Set BUILD_DCM2NIIXFSLIB to OFF since USE_TURBOJPEG/USE_JASPER/USE_OPENJPEG is ON.")
-    set(BUILD_DCM2NIIXFSLIB OFF CACHE BOOL "Build libdcm2niixfs.a" FORCE)
-endif()
-
 set(DCM2NIIX_SRCS
     main_console.cpp
     nii_dicom.cpp
@@ -92,23 +85,6 @@ if(USE_JNIFTI)
     set(DCM2NIIX_SRCS ${DCM2NIIX_SRCS} cJSON.cpp base64.cpp)
 endif()
 
-if(BUILD_DCM2NIIXFSLIB)
-    set(DCM2NIIXFSLIB dcm2niixfs)
-    # BUILD_DCM2NIIXFSLIB and USE_TURBOJPEG are not allowed to be enabled at
-    # the same time, so ujpeg.cpp is unconditionally in this sources list:
-    set(DCM2NIIXFSLIB_SRCS
-        dcm2niix_fswrapper.cpp
-        nii_dicom.cpp
-        jpg_0XC3.cpp
-        dicom_fragments.cpp
-        ujpeg.cpp
-        nifti1_io_core.cpp
-        nii_foreign.cpp
-        nii_ortho.cpp
-        nii_dicom_batch.cpp
-        reproin.cpp)
-endif()
-
 if(USE_JPEGLS)
     add_definitions(-DmyEnableJPEGLS)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
@@ -120,16 +96,8 @@ if(USE_JPEGLS)
         charls/jpegstreamwriter.cpp
         charls/jpegstreamreader.cpp)
     add_executable(dcm2niix ${DCM2NIIX_SRCS} ${CHARLS_SRCS})
-
-    if(BUILD_DCM2NIIXFSLIB)
-        add_library(${DCM2NIIXFSLIB} STATIC ${DCM2NIIXFSLIB_SRCS} ${CHARLS_SRCS})
-    endif()
 else()
     add_executable(dcm2niix ${DCM2NIIX_SRCS})
-
-    if(BUILD_DCM2NIIXFSLIB)
-        add_library(${DCM2NIIXFSLIB} STATIC ${DCM2NIIXFSLIB_SRCS})
-    endif()
 endif()
 
 # Direct console build: only Miniz (bundled) and System are self-contained here.
@@ -254,12 +222,4 @@ if(BATCH_VERSION)
     list(APPEND PROGRAMS dcm2niibatch)
 endif()
 
-if(BUILD_DCM2NIIXFSLIB)
-    target_compile_definitions(${DCM2NIIXFSLIB} PRIVATE -DUSING_DCM2NIIXFSWRAPPER -DUSING_MGH_NIFTI_IO)
-endif()
-
 install(TARGETS ${PROGRAMS} DESTINATION ${CMAKE_INSTALL_BINDIR})
-
-if(BUILD_DCM2NIIXFSLIB)
-    install(TARGETS ${DCM2NIIXFSLIB} DESTINATION ${CMAKE_INSTALL_LIBDIR})
-endif()

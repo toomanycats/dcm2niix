@@ -5,9 +5,7 @@
 extern "C" {
 #endif
 
-#ifndef USING_R
 #include "nifti1.h"
-#endif
 
 void mat2sForm(struct nifti_1_header *h, mat44 s);
 bool isMat44Canonical(mat44 R);

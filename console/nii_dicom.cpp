@@ -1,9 +1,7 @@
 // #define MY_DEBUG
 #include <unistd.h>
 // #include <time.h> //clock()
-#ifndef USING_R
 #include "nifti1.h"
-#endif
 #include "dicom_fragments.h"
 #include "jpg_0XC3.h"
 #include "nifti1_io_core.h"
@@ -19,14 +17,7 @@
 #include <string.h>
 #include <sys/stat.h> // discriminate files from folders
 #include <sys/types.h>
-#ifndef USING_DCM2NIIXFSWRAPPER
 #include <algorithm>
-#endif
-
-#ifdef USING_R
-#undef isnan
-#define isnan ISNAN
-#endif
 
 #ifndef myDisableClassicJPEG
 #ifdef myTurboJPEG
@@ -562,17 +553,11 @@ mat44 xform_mat(struct TDICOMdata d) {
 	} else if (true) {
 		// SliceNormalVector TO DO
 		printMessage("Not completed");
-#ifndef USING_R
 		exit(2);
-#endif
 		return R44;
 	}
 	printMessage("Unable to determine spatial transform\n");
-#ifndef USING_R
 	exit(1);
-#else
-	return R44;
-#endif
 }
 
 mat44 set_nii_header(struct TDICOMdata d) {
@@ -851,11 +836,7 @@ struct TDICOMdata clear_dicom_data() {
 	d.lastScanLoc = NAN;
 	d.TR = 0.0;
 	d.TE = 0.0;
-#ifdef USING_DCM2NIIXFSWRAPPER
-	d.TI = -1.0; // default when there is no TI in dicom file
-#else
 	d.TI = 0.0;
-#endif
 	d.flipAngle = 0.0;
 	d.bandwidthPerPixelPhaseEncode = 0.0;
 	d.acquisitionDuration = 0.0;
@@ -2618,9 +2599,6 @@ struct TDICOMdata nii_readParRec(char *parname, int isVerbose, struct TDTI4D *dt
 				strcat(d.seriesDescription, Comment[6]);
 				strcat(d.seriesDescription, Comment[7]);
 				cleanStr(d.seriesDescription);
-#ifdef USING_DCM2NIIXFSWRAPPER
-				remove_specialchars(d.seriesDescription);
-#endif
 			}
 			if ((strcmp(Comment[0], "Examination") == 0) && (strcmp(Comment[1], "date/time") == 0)) {
 				if ((strlen(Comment[3]) >= 10) && (strlen(Comment[5]) >= 8)) {
@@ -2944,12 +2922,7 @@ struct TDICOMdata nii_readParRec(char *parname, int isVerbose, struct TDTI4D *dt
 			// offset images by type: mag+0,real+1, imag+2,phase+3
 			// if (cols[kImageType] != 0) //yikes - phase maps!
 			//	slice = slice + numExpected;
-#ifdef USING_DCM2NIIXFSWRAPPER
-			// fix ubuntu18 compiler error
-			maxSlice2D = (slice > maxSlice2D) ? slice : maxSlice2D;
-#else
 			maxSlice2D = std::max(slice, maxSlice2D);
-#endif
 			if ((slice >= 0) && (slice < kMaxSlice2D) && (numSlice2D < kMaxSlice2D) && (numSlice2D >= 0)) {
 				dti4D->sliceOrder[slice - 1] = numSlice2D;
 				// printMessage("%d\t%d\t%d\n", numSlice2D, slice, (int)cols[kSlice],(int)vol);
@@ -3022,12 +2995,7 @@ struct TDICOMdata nii_readParRec(char *parname, int isVerbose, struct TDTI4D *dt
 		nType++;
 	if (d.isHasReal)
 		nType++;
-#ifdef USING_DCM2NIIXFSWRAPPER
-	// fix ubuntu18 compiler error
-	nType = (nType > 1) ? nType : 1;
-#else
 	nType = std::max(nType, 1);
-#endif
 	if (slice != numSlice2D) {
 		printError("Catastrophic error: found %d but expected %d slices. %s\n", slice, numSlice2D, parname);
 		printMessage("  slices*grad*bval*cardiac*echo*dynamic*mix*labels*types = %d*%d*%d*%d*%d*%d*%d*%d*%d\n",
@@ -5683,9 +5651,7 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 			if (sz < MaxBufferSz) {
 				printError("Only loaded %zu of %zu bytes for %s\n", sz, MaxBufferSz, fname);
 				fclose(file);
-#ifndef USING_R
 				free(dcmDim);
-#endif
 				return d;
 			}
 			lPos = 0;
@@ -5880,9 +5846,7 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 					printMessage("]\n");
 					// printMessage("B0= %g num=%d\n", B0Philips, gradNum);
 				} else {
-#ifndef USING_R
 					free(dcmDim);
-#endif
 					return d;
 				}
 #endif
@@ -6767,9 +6731,6 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 			break;
 		case kSeriesDescription:
 			dcmStr(lLength, &buffer[lPos], d.seriesDescription);
-#ifdef USING_DCM2NIIXFSWRAPPER
-			remove_specialchars(d.seriesDescription);
-#endif
 			break;
 		case kInstitutionalDepartmentName:
 			dcmStr(lLength, &buffer[lPos], d.institutionalDepartmentName);
@@ -9014,7 +8975,6 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 			}
 			}
 		} // Group 60xx even values 0x6000..0x601E https://www.medicalconnections.co.uk/kb/Number-Of-Overlays-In-Image/
-#ifndef USING_R
 		if (isVerbose > 1) {
 			// dcm2niix i fast because it does not use a dictionary.
 			//  this is a very incomplete DICOM header report, and not a substitute for tools like dcmdump
@@ -9103,7 +9063,6 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 				printMessage("%s\n", str);
 			// if (d.isExplicitVR) printMessage(" VR=%c%c\n", vr[0], vr[1]);
 		} // printMessage(" tag=%04x,%04x length=%u pos=%ld %c%c nest=%d\n", groupElement & 65535,groupElement>>16, lLength, lPos,vr[0], vr[1], nest);
-#endif
 		lPos = lPos + (lLength);
 	} // while d.imageStart == 0
 	free(buffer);
@@ -9375,11 +9334,7 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 		// 20190524: Philips MR 55.1 creates non-image files that report kDim1/kDim2 - we can detect them since 0008,0016 reports "RawDataStorage"
 		// see https://neurostars.org/t/dcm2niix-error-from-philips-dicom-qsm-data-can-this-be-skipped/4883
 		printError("Conversion aborted due to corrupt file: %s %dx%d %d\n", fname, d.xyzDim[1], d.xyzDim[2], d.imageStart);
-#ifdef USING_R
-		Rf_error("Irrecoverable error during conversion");
-#else
 		exit(kEXIT_CORRUPT_FILE_FOUND);
-#endif
 	}
 	initTDCMdim(dcmDim, &nDcmDimInit, (numberOfFrames > numDimensionIndexValues) ? numberOfFrames : numDimensionIndexValues); // later reads stay below this, except the per-volume loop below
 	if ((numberOfFrames > 1) && (numDimensionIndexValues == 0) && (numberOfFrames == nSliceMM)) { // issue 372
@@ -9995,29 +9950,3 @@ struct TDICOMdata readDICOM(char *fname) {
 	free(dti4D);
 	return ret;
 } // readDICOM()
-
-#ifdef USING_DCM2NIIXFSWRAPPER
-// remove spaces, '[', ']' in given buf
-// ??? also remove <, >, &
-void remove_specialchars(char *buf) {
-	if (strchr(buf, ' ') == NULL)
-		return;
-
-	int buflen = strlen(buf) + 1;
-	char *newbuf = new char[buflen];
-	memset(newbuf, '\0', buflen);
-
-	char *ptr_newbuf = &newbuf[0];
-	for (int i = 0; i < buflen; i++) {
-		// skip spaces, '[', ']'
-		if (buf[i] == ' ' || buf[i] == '[' || buf[i] == ']')
-			continue;
-
-		*ptr_newbuf = buf[i];
-		ptr_newbuf++;
-	}
-
-	memcpy(buf, newbuf, ptr_newbuf - newbuf);
-	delete[] newbuf; // must pair with new[]; free() here is an allocator mismatch (UB)
-}
-#endif

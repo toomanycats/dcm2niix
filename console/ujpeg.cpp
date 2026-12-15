@@ -306,15 +306,7 @@ NJ_FORCE_INLINE unsigned char njClip(const int x) {
 #define W6 1108
 #define W7 565
 
-#ifdef USING_R
-NJ_INLINE int shiftLeft(int i, int p) {
-	unsigned u = *(unsigned *)(&i);
-	u <<= p;
-	return int(u);
-}
-#else
 #define shiftLeft(i, p) (i) << (p)
-#endif
 
 NJ_INLINE void njRowIDCT(int *blk) {
 	int x0, x1, x2, x3, x4, x5, x6, x7, x8;

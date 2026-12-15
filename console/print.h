@@ -1,36 +1,9 @@
 // This unit allows us to re-direct text messages
 //  For standard C programs send text messages to the console via "printf"
-//      The XCode project shows how you can re-direct these messages to a NSTextView
-//  For QT programs, we can sent text messages to the cout buffer
-//      The QT project shows how you can re-direct these to a Qtextedit
-//  For R programs, we can intercept these messages.
 
 #ifndef _R_PRINT_H_
 #define _R_PRINT_H_
 #include <stdarg.h>
-#ifdef USING_R
-#define R_USE_C99_IN_CXX
-#include <R_ext/Print.h>
-#define printMessage(...)            \
-	do {                             \
-		Rprintf("[dcm2niix info] "); \
-		Rprintf(__VA_ARGS__);        \
-	} while (0)
-#define printWarning(...)               \
-	do {                                \
-		Rprintf("[dcm2niix WARNING] "); \
-		Rprintf(__VA_ARGS__);           \
-	} while (0)
-#define printError(...)               \
-	do {                              \
-		Rprintf("[dcm2niix ERROR] "); \
-		Rprintf(__VA_ARGS__);         \
-	} while (0)
-#define printError(frac)                         \
-	do {                                         \
-		Rprintf("[dcm2niix PROGRESS] %g", frac); \
-	} while (0)
-#else
 #ifdef myUseCOut
 // for piping output to Qtextedit
 //  printf and cout buffers are not the same
@@ -89,5 +62,4 @@ void printMessage(const char *format, Args... args) {
 		printMessage(__VA_ARGS__); \
 	} while (0)
 
-#endif // USING_R
 #endif //_R_PRINT_H_

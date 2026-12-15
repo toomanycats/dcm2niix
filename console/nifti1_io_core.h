@@ -4,31 +4,23 @@
 #ifndef _NIFTI_IO_CORE_HEADER_
 #define _NIFTI_IO_CORE_HEADER_
 
-#ifdef USING_R
-#define STRICT_R_HEADERS
-#include "RNifti.h"
-#include <stdint.h>
-#else
 #include "nifti1.h"
 #include <stdint.h>
-#endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#include <stdbool.h> //requires VS 2015 or later
+#include <stdbool.h>
 
 #include <string.h>
 
-#ifndef USING_R
 typedef struct { /** 3x3 matrix struct **/
 	float m[3][3];
 } mat33;
 typedef struct { /** 4x4 matrix struct **/
 	float m[4][4];
 } mat44;
-#endif
 typedef struct { /** x4 vector struct **/
 	float v[4];
 } vec4;
@@ -62,10 +54,6 @@ bool littleEndianPlatform();
 vec3 nifti_mat33_eig3(double bxx, double bxy, double bxz, double byy, double byz, double bzz);
 mat33 nifti_mat33_transpose(mat33 A);
 mat44 nifti_dicom2mat(float orient[7], float patientPosition[4], float xyzMM[4]);
-#ifndef LINKING_FREESURFER
-// issue908: hide visibility of functions that conflict with nifti2_io.h
-#pragma GCC visibility push(hidden)
-#endif
 float nifti_mat33_determ(mat33 R);
 mat33 nifti_mat33_inverse(mat33 R);
 mat33 nifti_mat33_mul(mat33 A, mat33 B);
@@ -81,9 +69,6 @@ void nifti_mat44_to_quatern(mat44 R,
 mat44 nifti_quatern_to_mat44(float qb, float qc, float qd,
 							 float qx, float qy, float qz,
 							 float dx, float dy, float dz, float qfac);
-#ifndef LINKING_FREESURFER
-#pragma GCC visibility pop
-#endif
 vec3 crossProduct(vec3 u, vec3 v);
 vec3 nifti_vect33_norm(vec3 v);
 vec4 nifti_vect44_norm(vec4 v);
@@ -91,14 +76,7 @@ vec3 nifti_vect33mat33_mul(vec3 v, mat33 m);
 ivec3 setiVec3(int x, int y, int z);
 vec3 setVec3(float x, float y, float z);
 vec4 setVec4(float x, float y, float z);
-#ifndef USING_R
-#ifndef USING_MGH_NIFTI_IO
-// This declaration differs from the equivalent function in the current nifti1_io.h, so avoid the clash
 void swap_nifti_header(struct nifti_1_header *h);
-#else
-void swap_nifti_header(struct nifti_1_header *h, int is_nifti);
-#endif
-#endif
 vec4 nifti_vect44mat44_mul(vec4 v, mat44 m);
 
 #ifdef __cplusplus
