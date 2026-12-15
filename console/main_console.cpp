@@ -79,10 +79,6 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 // printf("  -t : text notes includes private patient details (y/n, default n)\n");
 	printf("  -u : up-to-date check\n");
 	printf("  -v : verbose (n/y or 0/1/2, default 0) [no, yes, logorrheic]\n");
-	// #define kNAME_CONFLICT_SKIP 0 //0 = write nothing for a file that exists with desired name
-	// #define kNAME_CONFLICT_OVERWRITE 1 //1 = overwrite existing file with same name
-	// #define kNAME_CONFLICT_ADD_SUFFIX 2 //default 2 = write with new suffix as a new file
-	printf("  -w : write behavior for name conflicts (0,1,2, default 2: 0=skip duplicates, 1=overwrite, 2=add suffix)\n");
 	printf("  -x : crop 3D acquisitions (y/n/i, default n, use 'i'gnore to neither crop nor rotate 3D acquisitions)\n");
 	char gzCh = 'n';
 	if (opts.isGz)
@@ -451,16 +447,6 @@ int main(int argc, const char *argv[]) {
 					opts.isVerbose = 2;
 				else
 					opts.isVerbose = 1; // 1: verbose ON
-			} else if ((argv[i][1] == 'w') && ((i + 1) < argc)) {
-				i++;
-				if (invalidParam(i, argv))
-					return kEXIT_INVALID_PARAM;
-				if (argv[i][0] == '0')
-					opts.nameConflictBehavior = 0;
-				if (argv[i][0] == '1')
-					opts.nameConflictBehavior = 1;
-				if (argv[i][0] == '2')
-					opts.nameConflictBehavior = 2;
 			} else if ((argv[i][1] == 'x') && ((i + 1) < argc)) {
 				i++;
 				if (invalidParam(i, argv))

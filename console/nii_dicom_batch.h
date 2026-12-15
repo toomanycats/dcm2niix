@@ -13,9 +13,6 @@ extern "C" {
 #include "nifti1.h"
 #include "nii_dicom.h"
 
-#define kNAME_CONFLICT_SKIP 0		// 0 = write nothing for a file that exists with desired name
-#define kNAME_CONFLICT_OVERWRITE 1	// 1 = overwrite existing file with same name
-#define kNAME_CONFLICT_ADD_SUFFIX 2 // default 2 = write with new suffix as a new file
 
 #define kMaximize16BitRange_False 0 // e.g. raw UINT16 values 0..4095 saved as INT16 (e.g. AFNI preserves INT16 "short", converts UINT16 to float32)
 #define kMaximize16BitRange_True 1	// e.g. raw UINT16 values 0..4095 saved as 0..61425 UINT16 (SPM free precision)
@@ -40,7 +37,7 @@ struct TDCMopts {
 	// scans.tsv) can still aggregate timestamps. The two flags are
 	// independent — `o` sets isAnonymizeBIDS=false, isOmitPiiBIDS=true.
 	bool isKeepDirectionVaries, isIgnoreTriggerTimes, isTestx0021x105E, isAddNamePostFixes, isSaveNativeEndian, isOneDirAtATime, isSave3D, isZStd, isGz, isPipedGz, isFlipY, isCreateBIDS, isSortDTIbyBVal, isAnonymizeBIDS, isOmitPiiBIDS, isOnlyBIDS, isCreateText, isForceOnsetTimes, isIgnoreDerivedAnd2D, isSkipGSP, isPhilipsFloatNotDisplayScaling, isIgnoreIntensityScaling, isTiltCorrect, isRGBplanar, isOnlySingleFile, isForceStackDCE, isIgnoreSeriesInstanceUID, isRotate3DAcq, isCrop;
-	int isMaximize16BitRange, isForceStackSameSeries, nameConflictBehavior, isVerbose, isProgress, compressFlag, dirSearchDepth, onlySearchDirForDICOM, gzLevel, diffCyclingModeGE; // support for compressed data 0=none,
+	int isMaximize16BitRange, isForceStackSameSeries, isVerbose, isProgress, compressFlag, dirSearchDepth, onlySearchDirForDICOM, gzLevel, diffCyclingModeGE; // support for compressed data 0=none,
 	// -r rename mode removed
 	char filename[kOptsStr], outdir[kOptsStr], indir[kOptsStr], pigzname[kOptsStr], optsname[kOptsStr], indirParent[kOptsStr], imageComments[24];
 	double seriesNumber[MAX_NUM_SERIES]; // requires double must store -1 (report but do not convert) as well as seriesUidCrc (uint32)

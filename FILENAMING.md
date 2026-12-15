@@ -63,7 +63,7 @@ Some post-fixes are specific to Philips DICOMs
  - _PS Philips PS_* DICOMs (Grayscale Softcopy Presentation State).
  - _water Dixon water-only image (Image Type token 'W').
 
-If you do not want post-fixes, run dcm2niix in the terse mode (`--terse`). In this mode, most post-fixes will be omitted. Beware that this mode can have name clashes, and images from a series may over write each other.  
+If you do not want post-fixes, run dcm2niix in the terse mode (`--terse`). In this mode, most post-fixes will be omitted. Beware that this mode can have name clashes; the clashing series is then not converted.
 
 ## Overlays
 
@@ -71,10 +71,12 @@ DICOM images can have up to [16](https://www.medicalconnections.co.uk/kb/Number-
 
 ## File Name Conflicts
 
-dcm2niix will attempt to write your image using the naming scheme you specify with the '-f' parameter. However, if an image already exists with the specified output name, dcm2niix will append a letter (e.g. 'a') to the end of a file name to avoid overwriting existing images. Consider a situation where dcm2niix is run with '-f %t'. This will name images based on the study time. If a single study has multiple series (for example, a T1 sequence and a fMRI scan, the resulting file names will conflict with each other. In order to avoid overwriting images, dcm2niix will resort to adding the post fix 'a', 'b', etc. There are a few solutions to avoiding these situations. You may want to consider using both of these:
+dcm2niix builds each name from the `-f` template (default `%f_%p_%t_%s`) followed by the post-fixes above, always appended in this fixed order: `_c<coil>`, `_r<TR>`, `_e<echo>`, `_i<image>`, `_noRF`, `_imaginary`, `_fieldmaphz`, `_real`, `_ph`/`_phMag`, `_water`/`_fat`/`_inphase`/`_outphase`, `_<LUTLabel>`, `_t<trigger delay>`, `_Raw`, `_PS`. The same input and options always produce the same name.
+
+If an image already exists with the specified output name, dcm2niix does not overwrite it and does not add a letter to the name: it reports an error and does not convert that series. Consider a situation where dcm2niix is run with '-f %t'. This will name images based on the study time, so a study with several series produces conflicting names and only the first series is written. There are a few solutions to avoiding these situations. You may want to consider using both of these:
  - Make sure you specify a naming scheme that can discriminate between your images. For example '-f %t' will not disambiguate different series acquired in the same session. However, '-f %t_%s' will discriminate between series.
  - Localizer (scout) images are the first scans acquired for any scanning session, and are used to plan the location for subsequent images. Localizers are not used in subsequent analyses (due to resolution, artefacts, etc). Localizers are often acquired with three orthogonal image planes (sagittal, coronal and axial). The NIfTI format requires that all slices in a volume are co-planar, so these localizers will generate naming conflicts. The solution is to use '-i y' which will ignore (not convert) localizers (it will also ignore derived images and 2D slices). This command helps exclude images that are not required for subsequent analyses.
- - Be aware that if you run dcm2niix twice with the same parameters on the same data, you will encounter file naming conflicts.
+ - Be aware that if you run dcm2niix twice with the same parameters on the same data, the second run fails with file name conflicts unless you remove the earlier output.
 
 ## Special Characters
 

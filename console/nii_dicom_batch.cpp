@@ -4781,33 +4781,15 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 	strcat(baseoutname, outname);
 	char pathoutname[2048] = {""};
 	strcat(pathoutname, baseoutname);
-	if (isListOnly && (opts.nameConflictBehavior != kNAME_CONFLICT_ADD_SUFFIX)) { // -w 0/1: the name a conversion would use or skip
+	if (isListOnly) { // the name a conversion would use
 		strcpy(niiFilename, pathoutname);
 		return EXIT_SUCCESS;
 	}
-	if ((niiExists(pathoutname)) && (opts.nameConflictBehavior == kNAME_CONFLICT_SKIP)) {
-		printWarning("Skipping existing file named %s\n", pathoutname);
+	// predictable names: a collision is an error for this series; never overwrite and never add a suffix
+	if (niiExists(pathoutname)) {
+		printError("Output file already exists, not converting this series: %s\n", pathoutname);
 		return EXIT_FAILURE;
 	}
-	if ((niiExists(pathoutname)) && (opts.nameConflictBehavior == kNAME_CONFLICT_OVERWRITE)) {
-		printWarning("Overwriting existing file with the name %s\n", pathoutname);
-		niiDelete(pathoutname);
-		strcpy(niiFilename, pathoutname);
-		return EXIT_SUCCESS;
-	}
-	int i = 0;
-	while (niiExists(pathoutname) && (i < 26)) {
-		strcpy(pathoutname, baseoutname);
-		appendChar[0] = 'a' + i;
-		strcat(pathoutname, appendChar);
-		i++;
-	}
-	if (i >= 26) {
-		printError("Too many NIFTI images with the name %s\n", baseoutname);
-		return EXIT_FAILURE;
-	}
-	// printMessage("-->%s\n",pathoutname); return EXIT_SUCCESS;
-	// printMessage("outname=%s\n", pathoutname);
 	strcpy(niiFilename, pathoutname);
 	return EXIT_SUCCESS;
 } // nii_createFilename()
@@ -12839,7 +12821,6 @@ void setDefaultOpts(struct TDCMopts *opts, const char *argv[]) { // either "setD
 	opts->dirSearchDepth = 5;
 	opts->onlySearchDirForDICOM = 0;
 	opts->isProgress = 0;
-	opts->nameConflictBehavior = kNAME_CONFLICT_ADD_SUFFIX;
 #ifdef myDisableZLib
 	opts->gzLevel = 6;
 #else
