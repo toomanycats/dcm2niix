@@ -4,14 +4,7 @@
 //  yaml batch support by Benjamin Irving, 2016 - maintains copyright
 
 #include <stdbool.h> //requires VS 2015 or later
-#ifdef _MSC_VER
-#include <io.h> //access()
-#ifndef F_OK
-#define F_OK 0 /* existence check */
-#endif
-#else
 #include <unistd.h> //access()
-#endif
 #include "nii_dicom.h"
 #include "nii_dicom_batch.h"
 #include <cmath>
@@ -64,26 +57,13 @@ void showHelp(const char *argv[]) {
 	printf("    filename:         fa3\n");
 	printf("### END YAML FILE ###\n");
 	printf("\n");
-#if defined(_WIN64) || defined(_WIN32)
-	printf(" Example :\n");
-	printf("  %s c:\\dir\\yaml.yml\n", cstr);
-
-	printf("  %s \"c:\\dir with spaces\\yaml.yml\"\n", cstr);
-#else
 	printf(" Examples :\n");
 	printf("  %s /Users/chris/yaml.yml\n", cstr);
 	printf("  %s \"/Users/dir with spaces/yaml.yml\"\n", cstr);
-#endif
 } // showHelp()
 
 int main(int argc, const char *argv[]) {
-#if defined(__APPLE__)
-#define kOS "MacOS"
-#elif (defined(__linux) || defined(__linux__))
 #define kOS "Linux"
-#else
-#define kOS "Windows"
-#endif
 	printf("dcm2niibatch using Chris Rorden's dcm2niiX version %s (%llu-bit %s)\n", kDCMvers, (unsigned long long)sizeof(size_t) * 8, kOS);
 	if (argc != 2) {
 		if (argc < 2)

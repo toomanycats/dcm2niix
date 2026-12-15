@@ -27,21 +27,8 @@ if(NOT CMAKE_BUILD_TYPE)
     set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS  "Debug;Release;RelWithDebInfo;MinSizeRel")
 endif()
 
-if((${CMAKE_CXX_COMPILER_ID} STREQUAL "Clang") OR (${CMAKE_CXX_COMPILER_ID} STREQUAL "AppleClang"))
-    # using Clang or AppleClang. Match both — Apple's clang reports the id
-    # "AppleClang", which would otherwise skip this entire block silently.
+if(${CMAKE_CXX_COMPILER_ID} STREQUAL "Clang")
     add_definitions(-fno-caret-diagnostics)
-    if(APPLE)
-        # issue867: macOS main-thread stack defaults to 8 MB. The console
-        # makefile build uses -flto and hits ___chkstk_darwin on multi-study
-        # Siemens XA datasets; raise the stack to 16 MB there. cmake currently
-        # does not enable LTO, so the same dataset passes today — but the
-        # corpus keeps widening (deident sequences, dense diffusion, MRS) and
-        # readDICOMx is already ~1.5 MB stack frame at -fstack-usage measure.
-        # Matching the makefile here keeps both builds tracking each other.
-        # Per-frame source-side reductions (heap deID_CS, etc.) stay in place.
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-dead_strip -Wl,-stack_size -Wl,0x1000000")
-    endif()
 elseif(${CMAKE_CXX_COMPILER_ID} STREQUAL "GNU")
     # using GCC
     if(NOT (${CMAKE_CXX_COMPILER_VERSION} VERSION_LESS 7.1.0))
@@ -53,40 +40,13 @@ elseif(${CMAKE_CXX_COMPILER_ID} STREQUAL "GNU")
     if(NOT (${CMAKE_CXX_COMPILER_VERSION} VERSION_LESS 4.8.0))
         add_definitions(-fno-diagnostics-show-caret)    # available since GCC 4.8.0
     endif()
-elseif(MSVC)
-    # using Visual Studio C++
-    add_definitions(-D_CRT_SECURE_NO_DEPRECATE)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4018")   # '<': signed/unsigned mismatch
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4068")   # unknown pragma
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4101")   # unreferenced local variable
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4244")   # 'initializing': conversion from 'double' to 'int', possible loss of data
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4267")   # 'initializing': conversion from 'size_t' to 'int', possible loss of data
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4305")   # 'argument': truncation from 'double' to 'float'
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4308")   # negative integral constant converted to unsigned type
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4334")   # '<<': result of 32-bit shift implicitly converted to 64 bits
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4800")   # 'uint32_t' : forcing value to bool 'true' or 'false'
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4819")   # The file contains a character that cannot be represented in the current code page
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4996")   # 'access': The POSIX name for this item is deprecated
-endif()
-
-# issue1040: Windows stack reserve is fixed at link time; 16 MB overflowed on Siemens MRS (0xC00000FD). Reserve is address space only.
-if(WIN32)
-    if(MSVC)
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /STACK:33554432")
-    elseif(CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC") # GNU-style clang++ targeting MSVC links with lld-link
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,/STACK:33554432")
-    else()
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--stack,33554432")
-    endif()
 endif()
 
 # Compiler dependent flags
 include (CheckCXXCompilerFlag)
 if(UNIX)
     check_cxx_compiler_flag(-march=armv8-a+crc ARM_CRC)
-    if(ARM_CRC)
-        # wrong answer for Apple Silicon: check_cxx_compiler_flag(-msse2 HAS_SSE2)
-    else()
+    if(NOT ARM_CRC)
       check_cxx_compiler_flag(-msse2 HAS_SSE2)
       if(HAS_SSE2)
           set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -msse2 -mfpmath=sse")
@@ -151,11 +111,7 @@ endif()
 
 if(USE_JPEGLS)
     add_definitions(-DmyEnableJPEGLS)
-    if(MSVC)
-        add_definitions(-DCHARLS_STATIC)
-    else()
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
-    endif()
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
 
     set(CHARLS_SRCS
         charls/jpegls.cpp
@@ -218,14 +174,6 @@ if(USE_OPENJPEG)
     set(OpenJPEG_DIR "${OpenJPEG_DIR}" CACHE PATH "Path to OpenJPEG configuration file" FORCE)
 
     find_package(OpenJPEG REQUIRED)
-
-    if(WIN32)
-        if(BUILD_SHARED_LIBS)
-            add_definitions(-DOPJ_EXPORTS)
-        else()
-            add_definitions(-DOPJ_STATIC)
-        endif()
-    endif()
 
     target_include_directories(dcm2niix PRIVATE ${OPENJPEG_INCLUDE_DIRS})
     target_link_libraries(dcm2niix ${OPENJPEG_LIBRARIES})
@@ -308,16 +256,6 @@ endif()
 
 if(BUILD_DCM2NIIXFSLIB)
     target_compile_definitions(${DCM2NIIXFSLIB} PRIVATE -DUSING_DCM2NIIXFSWRAPPER -DUSING_MGH_NIFTI_IO)
-endif()
-
-if(APPLE)
-    message("--   Adding Apple plist")
-    set_target_properties(dcm2niix PROPERTIES LINK_FLAGS "\"-Wl,-sectcreate,__TEXT,__info_plist,${CMAKE_SOURCE_DIR}/Info.plist\"")
-    #Apple notarization requires a Info.plist
-    # For .app bundles, the Info.plist is a separate file, for executables it is appended as a section
-    #you can check that the Info.plist section has been inserted with either of these commands
-    # otool -l ./dcm2niix | grep info_plist -B1 -A10
-    # launchctl plist ./dcm2niix
 endif()
 
 install(TARGETS ${PROGRAMS} DESTINATION ${CMAKE_INSTALL_BINDIR})

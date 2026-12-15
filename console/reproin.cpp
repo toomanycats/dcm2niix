@@ -16,17 +16,7 @@
 #define PATH_MAX 4096
 #endif
 
-// MSVC names the reentrant tokenizer strtok_s with the same signature as
-// POSIX strtok_r. Map one to the other so reproin.cpp builds on Windows.
-#ifdef _MSC_VER
-#define strtok_r strtok_s
-#endif
-
-#if defined(_WIN64) || defined(_WIN32)
-static const char kReproinPathSep = '\\';
-#else
 static const char kReproinPathSep = '/';
-#endif
 
 // Known datatypes per ReproIn spec (see KNOWN_DATATYPES in reproin heuristic).
 static bool reproinKnownDatatype(const char *s) {

@@ -11,19 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/types.h>
-#ifdef _MSC_VER
-#include <direct.h>
-#define getcwd _getcwd
-#define chdir _chrdir
-#include "io.h"
-#include <math.h>
-// #define snprintMessage _snprintMessage
-// #define vsnprintMessage _vsnprintMessage
-#define strcasecmp _stricmp
-#define strncasecmp _strnicmp
-#else
 #include <unistd.h>
-#endif
 
 #ifndef Float32
 #define Float32 float

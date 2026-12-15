@@ -39,8 +39,6 @@ extern "C" {
 #endif
 #if defined(__ICC) || defined(__INTEL_COMPILER)
 #define kCCsuf " IntelCC" STR(__INTEL_COMPILER)
-#elif defined(_MSC_VER)
-#define kCCsuf " MSC" STR(_MSC_VER)
 #elif defined(__clang__)
 #define kCCsuf " Clang" STR(__clang_major__) "." STR(__clang_minor__) "." STR(__clang_patchlevel__)
 #elif defined(__GNUC__) || defined(__GNUG__)
@@ -61,11 +59,7 @@ extern "C" {
 
 static const int kMaxEPI3D = 1024; // maximum number of EPI images in Siemens Mosaic
 
-#if defined(__linux__)				  // Unix users must use setrlimit
-static const int kMaxSlice2D = 65535; // issue460 maximum number of 2D slices in 4D (Philips) images
-#else
-static const int kMaxSlice2D = 98303; // issue922 maximum number of 2D slices in 4D (Philips) images
-#endif
+static const int kMaxSlice2D = 65535; // issue460 maximum number of 2D slices in 4D (Philips) images; Linux users must use setrlimit
 static const int kMaxPMChannel = 16; // issue 1041: Parametric Map channels (index 0 = none)
 static const int kMaxDTI4D = kMaxSlice2D; // issue460: maximum number of DTI directions for 4D (Philips) images, also maximum number of 2D slices for Enhanced DICOM and PAR/REC
 
@@ -241,21 +235,6 @@ struct TDTI4D {
 	// deID_CS[] moved to TDICOMdata (per-file, not per-pass) — see comment there.
 };
 
-#ifdef _MSC_VER // Microsoft nomenclature for packed structures is different...
-#pragma pack(2)
-typedef struct {
-	char name[64]; // null-terminated
-	int32_t vm;
-	char vr[4];		 //  possibly nul-term string
-	int32_t syngodt; //  ??
-	int32_t nitems;	 // number of items in CSA
-	int32_t xx;		 // maybe == 77 or 205
-} TCSAtag;			 // Siemens csa tag structure
-typedef struct {
-	int32_t xx1, xx2_Len, xx3_77, xx4;
-} TCSAitem; // Siemens csa item structure
-#pragma pack()
-#else
 typedef struct __attribute__((packed)) {
 	char name[64]; // null-terminated
 	int32_t vm;
@@ -267,7 +246,6 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
 	int32_t xx1, xx2_Len, xx3_77, xx4;
 } TCSAitem; // Siemens csa item structure
-#endif
 struct TCSAdata {
 	float sliceTiming[kMaxEPI3D], dtiV[4], sliceNormV[4], bandwidthPerPixelPhaseEncode, sliceMeasurementDuration, tablePos[4];
 	int coilNumber, numDti, SeriesHeader_offset, SeriesHeader_length, multiBandFactor, sliceOrder, slice_start, slice_end, mosaicSlices, protocolSliceNumber1, phaseEncodingDirectionPositive;

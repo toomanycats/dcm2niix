@@ -1,24 +1,5 @@
 // #define MY_DEBUG
-#if defined(_WIN64) || defined(_WIN32)
-#define NOMINMAX
-#include <windows.h> //write to registry
-#endif
-#ifdef _MSC_VER
-#include <direct.h>
-#define getcwd _getcwd
-#define chdir _chrdir
-#include "io.h"
-#include <math.h>
-// #define snprintf _snprintf
-// #define vsnprintf _vsnprintf
-#define strcasecmp _stricmp
-#define strncasecmp _strnicmp
-#ifdef _WIN32
-#pragma comment(lib, "advapi32")
-#endif
-#else
 #include <unistd.h>
-#endif
 // #include <time.h> //clock()
 #ifndef USING_R
 #include "nifti1.h"
@@ -3281,10 +3262,8 @@ struct TDICOMdata nii_readParRec(char *parname, int isVerbose, struct TDTI4D *dt
 	}
 	// finish up
 	changeExt(parname, "REC");
-#ifndef _MSC_VER // Linux is case sensitive, #include <unistd.h>
 	if (access(parname, F_OK) != 0)
 		changeExt(parname, "rec");
-#endif
 	d.locationsInAcquisition = d.xyzDim[3];
 	d.imageStart = 0;
 	if (d.CSA.numDti >= kMaxDTI4D) {
@@ -3549,13 +3528,8 @@ unsigned char *nii_loadImgCore(char *imgname, struct nifti_1_header hdr, int bit
 	}
 // fseek(file, 0, SEEK_END);
 // long fileLen = ftell(file);
-#ifdef _MSC_VER
-	_fseeki64(file, 0, SEEK_END);
-	size_t fileLen = _ftelli64(file);
-#else
-	fseeko(file, 0, SEEK_END);	   // Windows _fseeki64
-	size_t fileLen = ftello(file); // Windows _ftelli64
-#endif
+	fseeko(file, 0, SEEK_END);
+	size_t fileLen = ftello(file);
 	if (fileLen < (imgszRead + imageStart)) {
 		// note hdr.vox_offset is a float: issue507
 		// https://www.nitrc.org/forum/message.php?msg_id=27155
@@ -5111,13 +5085,8 @@ struct TDICOMdata readDICOMx(char *fname, struct TDCMprefs *prefs, struct TDTI4D
 		printMessage("Unable to open file %s\n", fname);
 		return d;
 	}
-#ifdef _MSC_VER
-	_fseeki64(file, 0, SEEK_END);
-	size_t fileLen = _ftelli64(file);
-#else
-	fseeko(file, 0, SEEK_END);	   // Windows _fseeki64
-	size_t fileLen = ftello(file); // Windows _ftelli64
-#endif
+	fseeko(file, 0, SEEK_END);
+	size_t fileLen = ftello(file);
 	if (fileLen < 256) {
 		printMessage("File too small to be a DICOM image %s\n", fname);
 		return d;

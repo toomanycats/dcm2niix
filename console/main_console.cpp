@@ -17,7 +17,6 @@
 #include <stdio.h>
 #include <time.h> // clock_t, clock, CLOCKS_PER_SEC
 
-#if !defined(_WIN64) && !defined(_WIN32)
 #include <sys/time.h>
 #include <time.h>
 double get_wall_time() {
@@ -28,7 +27,6 @@ double get_wall_time() {
 	}
 	return (double)time.tv_sec + (double)time.tv_usec * .000001;
 }
-#endif
 
 const char *removePath(const char *path) { // "/usr/path/filename.exe" -> "filename.exe"
 	const char *pDelimiter = strrchr(path, '\\');
@@ -86,9 +84,7 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 	printf("  -s : single file mode, do not convert other images in folder (y/n, default n)\n");
 // text notes replaced with BIDS: this function is deprecated
 // printf("  -t : text notes includes private patient details (y/n, default n)\n");
-#if !defined(_WIN64) && !defined(_WIN32) // shell script for Unix only
 	printf("  -u : up-to-date check\n");
-#endif
 	printf("  -v : verbose (n/y or 0/1/2, default 0) [no, yes, logorrheic]\n");
 	// #define kNAME_CONFLICT_SKIP 0 //0 = write nothing for a file that exists with desired name
 	// #define kNAME_CONFLICT_OVERWRITE 1 //1 = overwrite existing file with same name
@@ -101,14 +97,11 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 	{
 		char zOpts[256] = "y";
 		char zDesc[512] = "y=pigz";
-#if !defined(_WIN64) && !defined(_WIN32)
-		// optimal pigz requires pipes, not available on Windows
 		strcat(zOpts, "/o");
 		if (strlen(opts.pigzname) > 0)
 			strcat(zDesc, ", o=optimal pigz");
 		else
 			strcat(zDesc, ", o=optimal(requires pigz)");
-#endif
 #ifdef myEnableZSTD
 		strcat(zOpts, "/s");
 		strcat(zDesc, ", s=zstd");
@@ -138,16 +131,6 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 	printf("  --terse : omit filename post-fixes (can cause overwrites)\n");
 	printf("  --version : report version\n");
 	printf("  --xml : Slicer format features\n");
-#if defined(_WIN64) || defined(_WIN32)
-	printf("  --progress : report progress (y/n, default n)\n");
-	printf(" Defaults stored in Windows registry\n");
-	printf(" Examples :\n");
-	printf("  %s c:\\DICOM\\dir\n", cstr);
-	printf("  %s -c \"my comment\" c:\\DICOM\\dir\n", cstr);
-	printf("  %s -o c:\\out\\dir c:\\DICOM\\dir\n", cstr);
-	printf("  %s -f mystudy%%s c:\\DICOM\\dir\n", cstr);
-	printf("  %s -o \"c:\\dir with spaces\\dir\" c:\\dicomdir\n", cstr);
-#else
 	printf("  --progress : Slicer format progress information (y/n, default n)\n");
 	printf(" Defaults file : %s\n", opts.optsname);
 	printf(" Examples :\n");
@@ -157,7 +140,6 @@ void showHelp(const char *argv[], struct TDCMopts opts) {
 	printf("  %s -f %%p_%%s -b y -ba n ~/dicomdir\n", cstr);
 	printf("  %s -f mystudy%%s ~/dicomdir\n", cstr);
 	printf("  %s -o \"~/dir with spaces/dir\" ~/dicomdir\n", cstr);
-#endif
 } // showHelp()
 
 int invalidParam(int i, const char *argv[]) {
@@ -168,8 +150,6 @@ int invalidParam(int i, const char *argv[]) {
 	printf(" Error: invalid option '%s %s'\n", argv[i - 1], argv[i]);
 	return 1;
 }
-
-#if !defined(_WIN64) && !defined(_WIN32) // shell script for Unix only
 
 int checkUpToDate() {
 #define URL "/rordenlab/dcm2niix/releases/"
@@ -215,8 +195,6 @@ int checkUpToDate() {
 	return EXIT_FAILURE;
 } // checkUpToDate()
 
-#endif // shell script for UNIX only
-
 void showXML() {
 	// https://www.slicer.org/wiki/Documentation/Nightly/Developers/SlicerExecutionModel#XML_Schema
 	printf("<?xml version="
@@ -245,13 +223,7 @@ int main(int argc, const char *argv[]) {
 	// strcpy(opts.indir, "/Users/rorden/desktop/sliceOrder/dicom2/test");
 	strcpy(opts.indir, "e:\\t1s");
 #else
-#if defined(__APPLE__)
-#define kOS "MacOS"
-#elif (defined(__linux) || defined(__linux__))
 #define kOS "Linux"
-#else
-#define kOS "Windows"
-#endif
 	printf("Chris Rorden's dcm2niiX version %s (%llu-bit %s)\n", kDCMvers, (unsigned long long)sizeof(size_t) * 8, kOS);
 	if (argc < 2) {
 		showHelp(argv, opts);
@@ -508,10 +480,8 @@ int main(int argc, const char *argv[]) {
 					opts.isCreateText = false;
 				else
 					opts.isCreateText = true;
-#if !defined(_WIN64) && !defined(_WIN32) // shell script for Unix only
 			} else if (argv[i][1] == 'u') {
 				return checkUpToDate();
-#endif
 			} else if ((argv[i][1] == 'v') && ((i + 1) >= argc)) {
 				printf("%s\n", kDCMdate);
 				return kEXIT_REPORT_VERSION;
@@ -621,11 +591,7 @@ int main(int argc, const char *argv[]) {
 	if ((opts.isRenameNotConvert) && (!isOutNameSpecified)) { // sensible naming scheme for renaming option
 // strcpy(opts.filename,argv[i]);
 // 2019 - now include "%o" to append media SOP UID, as instance number is not required to be unique
-#if defined(_WIN64) || defined(_WIN32)
-		strcpy(opts.filename, "%t\\%s_%p\\%4r_%o.dcm"); // nrrd or nhdr (windows folders)
-#else
 		strcpy(opts.filename, "%t/%s_%p/%4r_%o.dcm"); // nrrd or nhdr (unix folders)
-#endif
 		printf("renaming without output filename, assuming '-f %s'\n", opts.filename);
 	}
 	if (isSaveIni)
@@ -646,9 +612,7 @@ int main(int argc, const char *argv[]) {
 		lastCommandArg = argc - 2;
 	}
 #endif
-#if !defined(_WIN64) && !defined(_WIN32)
 	double startWall = get_wall_time();
-#endif
 	clock_t start = clock();
 	for (i = (lastCommandArg + 1); i < argc; i++) {
 		snprintf(opts.indir, sizeof(opts.indir), "%s", argv[i]); // [argc-1]
@@ -658,11 +622,7 @@ int main(int argc, const char *argv[]) {
 	}
 
 	if (opts.onlySearchDirForDICOM == 0) {
-#if !defined(_WIN64) && !defined(_WIN32)
 		printf("Conversion required %f seconds (%f for core code).\n", get_wall_time() - startWall, ((float)(clock() - start)) / CLOCKS_PER_SEC);
-#else
-		printf("Conversion required %f seconds.\n", ((float)(clock() - start)) / CLOCKS_PER_SEC);
-#endif
 	}
 	// if (isSaveIni) //we now save defaults earlier, in case of early termination.
 	//	saveIniFile(opts);

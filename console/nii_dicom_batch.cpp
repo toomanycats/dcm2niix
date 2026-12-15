@@ -1,22 +1,11 @@
 // #define myNoSave //do not save images to disk
-#ifdef _MSC_VER
-#include <direct.h>
-#define getcwd _getcwd
-#define chdir _chrdir
-#include "io.h"
-// #include <math.h>
-#define MiniZ
-#else
 #include <unistd.h>
 #ifdef myDisableMiniZ
 #undef MiniZ
 #else
 #define MiniZ
 #endif
-#endif
 
-#if defined(__APPLE__) && defined(__MACH__)
-#endif
 #ifndef myDisableZLib
 #ifdef MiniZ
 #include "miniz.c" //single file clone of libz
@@ -59,21 +48,13 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h> // clock_t, clock, CLOCKS_PER_SEC
-#if defined(_WIN64) || defined(_WIN32)
-#include <windows.h> //write to registry
-#endif
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 #define kSliceTolerance 0.2
 
-#if defined(_WIN64) || defined(_WIN32)
-const char kPathSeparator = '\\';
-const char kFileSep[2] = "\\";
-#else
 const char kPathSeparator = '/';
 const char kFileSep[2] = "/";
-#endif
 
 #ifdef USING_R
 #include "ImageList.h"
@@ -269,24 +250,6 @@ bool is_exe(const char *path) { // requires #include <sys/stat.h>
 	// return (S_ISREG(buf.st_mode) && (buf.st_mode & 0111) );
 } // is_exe()
 
-#if defined(_WIN64) || defined(_WIN32)
-// Windows does not support lstat
-int is_dir(const char *pathname, int follow_link) {
-	struct stat s;
-	if ((NULL == pathname) || (0 == strlen(pathname)))
-		return 0;
-	int err = stat(pathname, &s);
-	if (-1 == err)
-		return 0; // does not exist
-	else {
-		if (S_ISDIR(s.st_mode)) {
-			return 1; // it's a dir
-		} else {
-			return 0; // exists but is no dir
-		}
-	}
-} // is_dir()
-#else // if windows else Unix
 int is_dir(const char *pathname, int follow_link) {
 	struct stat s;
 	int retval;
@@ -297,7 +260,6 @@ int is_dir(const char *pathname, int follow_link) {
 		return 1; // it's a dir
 	return 0;	  // exists but is no dir
 } // is_dir()
-#endif
 
 void opts2Prefs(struct TDCMopts *opts, struct TDCMprefs *prefs) {
 	setDefaultPrefs(prefs);
@@ -536,58 +498,6 @@ void nii_saveText(char pathoutname[], struct TDICOMdata d, struct TDCMopts opts,
 // read from the ASCII portion of the Siemens CSA series header
 //  this is not recommended: poorly documented
 //  it is better to stick to the binary portion of the Siemens CSA image header
-
-#if defined(_WIN64) || defined(_WIN32) || defined(__sun) || (defined(__APPLE__) && defined(__POWERPC__))
-// https://opensource.apple.com/source/Libc/Libc-1044.1.2/string/FreeBSD/memmem.c
-/*-
- * Copyright (c) 2005 Pascal Gloor <pascal.gloor@spale.com>
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- * 3. The name of the author may not be used to endorse or promote
- *    products derived from this software without specific prior written
- *    permission.
- *
- * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
- * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
- * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
- * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
- * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
- * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
- * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
- * SUCH DAMAGE.
- */
-const void *memmem(const char *l, size_t l_len, const char *s, size_t s_len) {
-	char *cur, *last;
-	const char *cl = (const char *)l;
-	const char *cs = (const char *)s;
-	/* we need something to compare */
-	if (l_len == 0 || s_len == 0)
-		return NULL;
-	/* "s" must be smaller or equal to "l" */
-	if (l_len < s_len)
-		return NULL;
-	/* special case where s_len == 1 */
-	if (s_len == 1)
-		return memchr(l, (int)*cs, l_len);
-	/* the last position where its possible to find "s" in "l" */
-	last = (char *)cl + l_len - s_len;
-	for (cur = (char *)cl; cur <= last; cur++)
-		if (cur[0] == cs[0] && memcmp(cur, cs, s_len) == 0)
-			return cur;
-	return NULL;
-}
-// n.b. memchr returns "const void *" not "void *" for Windows C++ https://msdn.microsoft.com/en-us/library/d7zdhf37.aspx
-#endif // for systems without memmem
 
 int readKeyN1(const char *key, char *buffer, int remLength) { // look for text key in binary data stream, return subsequent integer value
 	char *keyPos = (char *)memmem(buffer, remLength, key, strlen(key));
@@ -4909,22 +4819,14 @@ void mkDirs(char *pth) {
 	for (size_t pos = 0; pos < strlen(pth); pos++) {
 		if (pth[pos] == kPathSeparator) {
 			if (!is_dir(newdir, true))
-#if defined(_WIN64) || defined(_WIN32)
-				mkdir(newdir);
-#else
 				mkdir(newdir, 0700);
-#endif
 		}
 		char ch[128] = {""};
 		snprintf(ch, 128, "%c", pth[pos]);
 		strcat(newdir, ch);
 	}
 	if (!is_dir(newdir, true))
-#if defined(_WIN64) || defined(_WIN32)
-		mkdir(newdir);
-#else
 		mkdir(newdir, 0700);
-#endif
 } // mkDirs()
 
 void createDummyBidsBoilerplate(char *pth, bool isFunc, const char *taskName, const char *acqName) {
@@ -5546,28 +5448,15 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 		outname[0] = '_'; // make sure not a hidden file
 // eliminate illegal characters http://msdn.microsoft.com/en-us/library/windows/desktop/aa365247(v=vs.85).aspx
 //  https://github.com/rordenlab/dcm2niix/issues/237
-#ifdef myOsSpecificFilenameMask
-#define kMASK_WINDOWS_SPECIAL_CHARACTERS 0
-#else
-#define kMASK_WINDOWS_SPECIAL_CHARACTERS 1
-#endif
-#if defined(_WIN64) || defined(_WIN32) || defined(kMASK_WINDOWS_SPECIAL_CHARACTERS) // https://stackoverflow.com/questions/1976007/what-characters-are-forbidden-in-windows-and-linux-directory-names
 	for (size_t pos = 0; pos < strlen(outname); pos++)
 		if ((outname[pos] == '\\') || (outname[pos] == '/') || (outname[pos] == ' ') || (outname[pos] == '<') || (outname[pos] == '>') || (outname[pos] == ':') || (outname[pos] == ';') || (outname[pos] == '"') // || (outname[pos] == '/') || (outname[pos] == '\\')
 																																																				  //|| (outname[pos] == '^') issue398
 			|| (outname[pos] == '$')																																											  // issue749
 			|| (outname[pos] == '*') || (outname[pos] == '|') || (outname[pos] == '?'))
 			outname[pos] = '_';
-#else
-	for (size_t pos = 0; pos < strlen(outname); pos++)
-		if (outname[pos] == ':') // not allowed by MacOS
-			outname[pos] = '_';
-#endif
-#if !defined(_WIN64) || !defined(_WIN32)
 	for (size_t pos = 0; pos < strlen(outname); pos++)
 		if (outname[pos] == '`' || outname[pos] == '$') // unix shell expansion characters
 			outname[pos] = '_';
-#endif
 	cleanISO8859(outname);
 	// re-insert explicit path separators: -f %t/%s_%p will have folder for time, but will not segment a protocol named "fMRI\bold"
 	for (int pos = 0; pos < (int)strlen(outname); pos++) {
@@ -5595,11 +5484,6 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 	// Allow user to specify new folders, e.g. "-f dir/%p" or "-f %s/%p/%m"
 	//  These folders are created if they do not exist
 	char *sep = strchr(outname, kPathSeparator);
-#if defined(USING_R) && (defined(_WIN64) || defined(_WIN32))
-	// R also uses forward slash on Windows, so allow it here
-	if (!sep)
-		sep = strchr(outname, '/');
-#endif
 	if (sep) {
 		char newdir[2048] = {""};
 		strcat(newdir, baseoutname);
@@ -5608,11 +5492,7 @@ int nii_createFilename(struct TDICOMdata dcm, char *niiFilename, struct TDCMopts
 			if (outname[pos] == kPathSeparator) {
 				// if (stat(newdir, &st) == -1)
 				if (!isListOnly && !is_dir(newdir, true))
-#if defined(_WIN64) || defined(_WIN32)
-					mkdir(newdir);
-#else
 					mkdir(newdir, 0700);
-#endif
 			}
 			char ch[128] = {""};
 			snprintf(ch, 128, "%c", outname[pos]);
@@ -5878,31 +5758,10 @@ int pigz_File(char *fname, struct TDCMopts opts, size_t imgsz) {
 	// issue749 use single quote to prevent expansion of $
 	// 749 strcat(command, "'"); //add quotes in case spaces in filename 'pigz "c:\my dir\img.nii"'
 	strcat(command, "\"");			   // add quotes in case spaces in filename 'pigz "c:\my dir\img.nii"'
-#if defined(_WIN64) || defined(_WIN32) // using CreateProcess instead of system to run in background (avoids screen flicker)
-	DWORD exitCode;
-	PROCESS_INFORMATION ProcessInfo = {0};
-	STARTUPINFO startupInfo = {0};
-	startupInfo.cb = sizeof(startupInfo);
-	// StartupInfo.cb = sizeof StartupInfo ; //Only compulsory field
-	bool compressFailed = false;
-	if (CreateProcess(NULL, command, NULL, NULL, FALSE, NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW, NULL, NULL, &startupInfo, &ProcessInfo)) {
-		// printMessage("compression --- %s\n",command);
-		WaitForSingleObject(ProcessInfo.hProcess, INFINITE);
-		// fail closed when pigz starts but exits nonzero (e.g. disk full)
-		if (!GetExitCodeProcess(ProcessInfo.hProcess, &exitCode) || (exitCode != 0))
-			compressFailed = true;
-		CloseHandle(ProcessInfo.hThread);
-		CloseHandle(ProcessInfo.hProcess);
-	} else {
-		printMessage("Compression failed %s\n", command);
-		compressFailed = true;
-	}
-#else  // if win else linux
 	int ret = system(command);
 	bool compressFailed = (ret != 0); // nonzero shell/pigz status = compression did not succeed
 	if (ret == -1)
 		printWarning("Failed to execute: %s\n", command);
-#endif // else linux
 	if (opts.isVerbose > 1)
 		printMessage("Compress: %s\n", command);
 	if (compressFailed) {
@@ -7464,10 +7323,6 @@ int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im,
 	char fname[2048] = {""};
 	strcpy(fname, niiFilename);
 	strcat(fname, ".nii");
-#if defined(_WIN64) || defined(_WIN32)
-	if ((opts.isGz) && (opts.isPipedGz))
-		printWarning("The 'optimal' piped gz is only available for Unix\n");
-#else // if windows else Unix
 	if ((opts.isGz) && (opts.isPipedGz) && (strlen(opts.pigzname) > 0)) {
 		// piped gz
 		if (opts.isVerbose)
@@ -7514,7 +7369,6 @@ int nii_saveNII(char *niiFilename, struct nifti_1_header hdr, unsigned char *im,
 		}
 		return EXIT_SUCCESS;
 	}
-#endif
 
 #ifndef USING_DCM2NIIXFSWRAPPER
 	FILE *fp = fopen(fname, "wb");
@@ -15005,9 +14859,9 @@ int nii_loadDirCore(char *indir, struct TDCMopts *opts) {
 
 	struct TSearchList nameList;
 	int nConvertTotal = 0;
-#if defined(_WIN64) || defined(_WIN32) || defined(USING_R)
+#ifdef USING_R
 	nameList.maxItems = 24000; // larger requires more memory, smaller more passes
-#else						   // UNIX, not R
+#else						   // not R
 	nameList.maxItems = 96000; // larger requires more memory, smaller more passes
 #endif
 	// progress variables
@@ -15507,12 +15361,10 @@ int nii_loadDir(struct TDCMopts *opts) {
 		strcpy(rname, indir);
 		changeExt(pname, "PAR");
 		changeExt(rname, "REC");
-#ifndef _MSC_VER // Linux is case sensitive, #include <unistd.h>
 		if (access(rname, F_OK) != 0)
 			changeExt(rname, "rec");
 		if (access(pname, F_OK) != 0)
 			changeExt(pname, "par");
-#endif
 		if (is_fileNotDir(rname) && is_fileNotDir(pname)) {
 			// strcpy(opts->indir, pname); //set to original file name, not path
 			return convert_parRec(pname, *opts);
@@ -15550,8 +15402,8 @@ int nii_loadDir(struct TDCMopts *opts) {
 		return nii_loadDirCore(opts->indir, opts);
 } // nii_loadDir()
 
-#if defined(_WIN64) || defined(_WIN32) || defined(USING_R)
-#else // UNIX, not R
+#ifdef USING_R
+#else // not R
 
 int findpathof(char *pth, const char *exe) {
 	// Find executable by searching the PATH environment variable.
@@ -15606,40 +15458,6 @@ int findpathof(char *pth, const char *exe) {
 
 #ifndef USING_R
 void readFindPigz(struct TDCMopts *opts, const char *argv[]) {
-#if defined(_WIN64) || defined(_WIN32)
-	strcpy(opts->pigzname, "pigz.exe");
-	if (is_exe(opts->pigzname))
-		return;
-	if (!is_exe(opts->pigzname)) {
-		char exepth[PATH_MAX];
-		strcpy(exepth, argv[0]);
-		dropFilenameFromPath(exepth); //, opts.pigzname);
-		char appendChar[2] = {"a"};
-		appendChar[0] = kPathSeparator;
-		strcat(exepth, appendChar);
-		strcat(exepth, opts->pigzname);
-		strcpy(opts->pigzname, exepth);
-	}
-	if (is_exe(opts->pigzname))
-		return;
-	HMODULE hModule = GetModuleHandle(NULL);
-	if (hModule != NULL) {
-		// https://stackoverflow.com/questions/1528298/get-path-of-executable
-		char exepth[PATH_MAX];
-		GetModuleFileName(hModule, exepth, (sizeof(exepth)));
-		dropFilenameFromPath(exepth); //, opts.pigzname);
-		char appendChar[2] = {"a"};
-		appendChar[0] = kPathSeparator;
-		strcat(exepth, appendChar);
-		strcpy(opts->pigzname, "pigz.exe");
-		strcat(exepth, opts->pigzname);
-		strcpy(opts->pigzname, exepth);
-	}
-	if (is_exe(opts->pigzname))
-		return;
-	strcpy(opts->pigzname, ""); // not found: detection only; advisory emitted at conversion (nii_loadDir)
-	return;
-#else // if windows else linux
 	char str[PATH_MAX];
 	// possible pigz names
 	const char *names[] = {
@@ -15689,7 +15507,6 @@ void readFindPigz(struct TDCMopts *opts, const char *argv[]) {
 pigzFound: // Success
 	strcpy(opts->pigzname, str);
 // printMessage("Found pigz: %s\n", str);
-#endif
 } // readFindPigz()
 #endif
 
@@ -15781,50 +15598,7 @@ void setDefaultOpts(struct TDCMopts *opts, const char *argv[]) { // either "setD
 	opts->isDumpNotConvert = false;
 } // setDefaultOpts()
 
-#if defined(_WIN64) || defined(_WIN32)
-// windows has unusual file permissions for many users - lets save preferences to the registry
-void saveIniFile(struct TDCMopts opts) {
-	HKEY hKey;
-	if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\dcm2nii", 0, KEY_SET_VALUE, &hKey) != ERROR_SUCCESS) {
-		RegCloseKey(hKey);
-		return;
-	}
-	printMessage("Saving defaults to registry\n");
-	DWORD dwValue = opts.isGz;
-	RegSetValueExA(hKey, "isGZ", 0, REG_DWORD, reinterpret_cast<BYTE *>(&dwValue), sizeof(dwValue));
-	dwValue = opts.isMaximize16BitRange;
-	RegSetValueExA(hKey, "isMaximize16BitRange", 0, REG_DWORD, reinterpret_cast<BYTE *>(&dwValue), sizeof(dwValue));
-	RegSetValueExA(hKey, "filename", 0, REG_SZ, (LPBYTE)opts.filename, strlen(opts.filename) + 1);
-	RegCloseKey(hKey);
-} // saveIniFile()
-
-void readIniFile(struct TDCMopts *opts, const char *argv[]) {
-	setDefaultOpts(opts, argv);
-	HKEY hKey;
-	DWORD vSize = 0;
-	DWORD dwDataType = 0;
-	DWORD dwValue = 0;
-	// RegOpenKeyEx(RegOpenKeyEx, key, 0, accessRights, keyHandle);
-	// if(RegOpenKeyEx(HKEY_CURRENT_USER,(WCHAR)"Software\\dcm2nii", 0, KEY_QUERY_VALUE,&hKey) != ERROR_SUCCESS) {
-	if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\dcm2nii", 0, KEY_QUERY_VALUE, &hKey) != ERROR_SUCCESS) {
-		RegCloseKey(hKey);
-		return;
-	}
-	vSize = sizeof(dwValue);
-	// if(RegQueryValueExA(hKey,"isGZ", 0, (LPDWORD )&dwDataType, (&dwValue), &vSize) == ERROR_SUCCESS)
-	if (RegQueryValueExA(hKey, "isGZ", 0, (LPDWORD)&dwDataType, reinterpret_cast<BYTE *>(&dwValue), &vSize) == ERROR_SUCCESS)
-		opts->isGz = dwValue;
-	if (RegQueryValueExA(hKey, "isMaximize16BitRange", 0, (LPDWORD)&dwDataType, reinterpret_cast<BYTE *>(&dwValue), &vSize) == ERROR_SUCCESS)
-		opts->isMaximize16BitRange = dwValue;
-	vSize = 512;
-	char buffer[512];
-	if (RegQueryValueExA(hKey, "filename", 0, NULL, (LPBYTE)buffer, &vSize) == ERROR_SUCCESS)
-		strcpy(opts->filename, buffer);
-	RegCloseKey(hKey);
-} // readIniFile()
-
-#else
-// for Unix we will save preferences in a hidden text file in the home directory
+// preferences are saved in a hidden text file in the home directory
 #define STATUSFILENAME "/.dcm2nii.ini"
 
 void readIniFile(struct TDCMopts *opts, const char *argv[]) {
@@ -15862,8 +15636,6 @@ void saveIniFile(struct TDCMopts opts) {
 	fprintf(fp, "filename=%s\n", opts.filename);
 	fclose(fp);
 } // saveIniFile()
-
-#endif
 
 #ifdef USING_DCM2NIIXFSWRAPPER
 // this function outputs information in imageList.dat for dcmunpack
