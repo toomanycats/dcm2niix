@@ -27,9 +27,6 @@ Domain hazards live in on-demand docs — read the relevant one before changing 
   ```
 - Release validation uses sibling `dcm_validate`; edge cases, validation data, and regression tests belong there rather than in this root project. Pre-push minimum is `dcm_qa` plus `git ls-files | xargs codespell`.
 - CMRR physio + `CMRRMeasurementUUID` regression in sibling `dcm_qa_physio`: `./batch.sh`.
-- MRS regression in sibling `dcm_qa_mrs`: `python3 batch.py --corpus={local,spec2nii,both}`, `python3 compare_spec2nii.py --corpus={local,spec2nii,both}`; `$SPEC2NII_DATA` must point at spec2nii test data.
-- reproinx self-check: `python3 tools/test_reproinx_sbref.py`.
-- Sibling `dcm_validate` scripts: `python3 test_jpeg_header_mismatch.py <dcm2niix>` (JPEG-LS/J2K build, pydicom >= 3), `python3 test_ge_missing_images.py <dcm2niix>`.
 - Browser package `js/` (`@niivue/dcm2niix`): build with `pixi run wasm` (pinned emcc); `npm run build` recompiles WASM via `prebuild`, so run it only inside `pixi shell` (Homebrew emcc is the wrong version). Test: `cd js && npm test` (needs submodules and `npx playwright install chromium`) and `npm run test:consumer` (Vite app from the packed tarball). Release: `pixi run pack-npm` (build, both tests, `npm pack`), then `npm publish <tgz> --tag rc|latest` by hand. WASM magnifies per-file parser cost; see `docs/BUILD.md`.
 - Format C/C++ when needed: `clang-format -i -style="{BasedOnStyle: LLVM, IndentWidth: 4, IndentCaseLabels: false, TabWidth: 4, UseTab: Always, ColumnLimit: 0}" *.cpp *.h`.
 - C/C++ indentation may be inconsistent; contributors need not match local style by hand because periodic clang-format normalizes it.
